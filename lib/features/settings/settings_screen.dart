@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/design.dart';
 import '../../core/internal_page.dart';
 import '../../core/notifications.dart';
+import '../../core/route_surface.dart';
 import '../../data/providers.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -380,7 +381,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         CupertinoButton(
           onPressed: () => Navigator.of(context).push(
-            CupertinoPageRoute<void>(builder: (_) => const DreamLicensesPage()),
+            dreamPageRoute(context, const DreamLicensesPage()),
           ),
           child: Text(tr(en, 'Лицензии', 'Licenses')),
         ),
@@ -450,8 +451,7 @@ class DreamLicensesPage extends StatefulWidget {
 class _DreamLicensesPageState extends State<DreamLicensesPage> {
   late final licenses = LicenseRegistry.licenses.toList();
   @override
-  Widget build(BuildContext context) => CosmicBackground(
-    child: DreamInternalPage(
+  Widget build(BuildContext context) => DreamInternalPage(
       title: Localizations.localeOf(context).languageCode == 'ru'
           ? 'Лицензии'
           : 'Licenses',
@@ -479,6 +479,5 @@ class _DreamLicensesPageState extends State<DreamLicensesPage> {
           },
         ),
       ],
-    ),
-  );
+    );
 }

@@ -90,6 +90,20 @@ class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
     if (!widget.interactive) {
       platform = IgnorePointer(child: ExcludeSemantics(child: platform));
     }
+    final secondary = ModalRoute.of(context)?.secondaryAnimation;
+    if (secondary != null) {
+      platform = AnimatedBuilder(
+        animation: secondary,
+        child: platform,
+        builder: (context, child) {
+          final t = secondary.value;
+          return IgnorePointer(
+            ignoring: t > 0.01,
+            child: Offstage(offstage: t >= 0.4, child: child),
+          );
+        },
+      );
+    }
     return Stack(
       fit: StackFit.passthrough,
       children: [

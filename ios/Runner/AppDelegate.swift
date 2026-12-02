@@ -546,6 +546,7 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
                                    binaryMessenger: messenger)
     super.init()
     root.backgroundColor = .clear
+    root.clipsToBounds = true
     let content: UIView
     switch kind {
     case "button":

@@ -177,6 +177,7 @@ class _CosmicBackgroundState extends ConsumerState<CosmicBackground>
             child: Image.asset(
               'assets/backgrounds/cosmic_background.webp',
               fit: BoxFit.cover,
+              gaplessPlayback: true,
               errorBuilder: (_, error, stack) => const SizedBox.shrink(),
             ),
           ),
@@ -208,6 +209,7 @@ class _CosmicBackgroundState extends ConsumerState<CosmicBackground>
                         'assets/backgrounds/nebula_foreground.webp',
                         fit: BoxFit.fitWidth,
                         cacheWidth: 1200,
+                        gaplessPlayback: true,
                       ),
                     ),
                   ),

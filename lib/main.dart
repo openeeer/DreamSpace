@@ -137,15 +137,23 @@ GoRouter createRouter(bool onboarded) => GoRouter(
       branches: [
         StatefulShellBranch(
           routes: [
-            GoRoute(path: '/home', builder: (_, state) => const HomeScreen()),
+            GoRoute(
+              path: '/home',
+              pageBuilder: (_, state) => NoTransitionPage<void>(
+                key: state.pageKey,
+                child: const HomeScreen(),
+              ),
+            ),
           ],
         ),
         StatefulShellBranch(
           routes: [
             GoRoute(
               path: '/journal',
-              builder: (_, state) =>
-                  JournalScreen(mood: state.uri.queryParameters['mood']),
+              pageBuilder: (_, state) => NoTransitionPage<void>(
+                key: state.pageKey,
+                child: JournalScreen(mood: state.uri.queryParameters['mood']),
+              ),
             ),
           ],
         ),
@@ -153,8 +161,10 @@ GoRouter createRouter(bool onboarded) => GoRouter(
           routes: [
             GoRoute(
               path: '/map',
-              builder: (_, state) =>
-                  MapScreen(focus: state.uri.queryParameters['focus']),
+              pageBuilder: (_, state) => NoTransitionPage<void>(
+                key: state.pageKey,
+                child: MapScreen(focus: state.uri.queryParameters['focus']),
+              ),
             ),
           ],
         ),
@@ -162,7 +172,10 @@ GoRouter createRouter(bool onboarded) => GoRouter(
           routes: [
             GoRoute(
               path: '/profile',
-              builder: (_, state) => const ProfileScreen(),
+              pageBuilder: (_, state) => NoTransitionPage<void>(
+                key: state.pageKey,
+                child: const ProfileScreen(),
+              ),
             ),
           ],
         ),
@@ -297,6 +310,18 @@ class DreamShell extends ConsumerWidget {
     final labels = en
         ? ['Home', 'Journal', 'Map', 'Profile']
         : ['Главная', 'Дневник', 'Карта', 'Профиль'];
+    final secondary = ModalRoute.of(context)?.secondaryAnimation;
+    final tabBar = DreamTabBar(
+      index: shell.currentIndex,
+      labels: labels,
+      opaque: ref.watch(settingsProvider)['opaque'] == 'true',
+      onSelected: (i) {
+        if (ref.read(settingsProvider)['haptics'] != 'false') {
+          HapticFeedback.selectionClick();
+        }
+        shell.goBranch(i, initialLocation: i == shell.currentIndex);
+      },
+    );
     return Scaffold(
       body: Stack(
         children: [
@@ -307,17 +332,28 @@ class DreamShell extends ConsumerWidget {
             bottom: usesNativeGlass
                 ? 0
                 : MediaQuery.viewPaddingOf(context).bottom + 10,
-            child: DreamTabBar(
-              index: shell.currentIndex,
-              labels: labels,
-              opaque: ref.watch(settingsProvider)['opaque'] == 'true',
-              onSelected: (i) {
-                if (ref.read(settingsProvider)['haptics'] != 'false') {
-                  HapticFeedback.selectionClick();
-                }
-                shell.goBranch(i, initialLocation: i == shell.currentIndex);
-              },
-            ),
+            child: secondary == null
+                ? tabBar
+                : AnimatedBuilder(
+                    animation: secondary,
+                    child: tabBar,
+                    builder: (context, child) {
+                      final t = secondary.value.clamp(0.0, 1.0);
+                      final slide = Curves.easeInCubic.transform(
+                        (t * 1.8).clamp(0.0, 1.0),
+                      );
+                      return IgnorePointer(
+                        ignoring: t > 0.01,
+                        child: Offstage(
+                          offstage: usesNativeGlass && t >= 0.4,
+                          child: Transform.translate(
+                            offset: Offset(0, slide * 130),
+                            child: child,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
