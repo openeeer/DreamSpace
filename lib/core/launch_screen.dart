@@ -26,11 +26,14 @@ abstract interface class LaunchHaptics {
 
 class IPhoneLaunchHaptics implements LaunchHaptics {
   static const channel = MethodChannel('dreamspace/launch-haptics');
-  bool get supportedPlatform =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  final List<Timer> _fallbackTimers = [];
+  bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   @override
   Future<bool> prepare() async {
-    if (!supportedPlatform) return false;
+    if (_isAndroid) return true;
+    if (!_isIOS) return false;
     try {
       return await channel.invokeMethod<bool>('prepare') ?? false;
     } catch (_) {
@@ -43,7 +46,34 @@ class IPhoneLaunchHaptics implements LaunchHaptics {
     required Duration duration,
     required bool reducedMotion,
   }) async {
-    if (!supportedPlatform) return;
+    if (_isAndroid) {
+      await stop();
+      final ms = duration.inMilliseconds;
+      final cues = reducedMotion
+          ? const [(.10, false), (.50, false), (.82, true)]
+          : const [
+              (.04, false),
+              (.12, false),
+              (.30, false),
+              (.48, true),
+              (.68, true),
+              (.82, true),
+              (.89, false),
+            ];
+      for (final (fraction, strong) in cues) {
+        _fallbackTimers.add(
+          Timer(Duration(milliseconds: (ms * fraction).round()), () {
+            if (strong) {
+              HapticFeedback.mediumImpact();
+            } else {
+              HapticFeedback.lightImpact();
+            }
+          }),
+        );
+      }
+      return;
+    }
+    if (!_isIOS) return;
     try {
       await channel.invokeMethod<void>('play', {
         'duration': duration.inMilliseconds / 1000,
@@ -56,7 +86,11 @@ class IPhoneLaunchHaptics implements LaunchHaptics {
 
   @override
   Future<void> stop() async {
-    if (!supportedPlatform) return;
+    for (final timer in _fallbackTimers) {
+      timer.cancel();
+    }
+    _fallbackTimers.clear();
+    if (!_isIOS) return;
     try {
       await channel.invokeMethod<void>('stop');
     } catch (_) {
@@ -406,24 +440,64 @@ class LaunchEmblem extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Positioned(
+                Positioned(
                   left: 0,
                   right: 0,
                   top: 150,
-                  child: Text(
-                    'Dream Space',
-                    textDirection: TextDirection.ltr,
-                    textAlign: TextAlign.center,
-                    textScaler: TextScaler.noScaling,
-                    style: TextStyle(
-                      fontFamily: 'Lora',
-                      fontSize: 28,
-                      fontWeight: FontWeight.w400,
-                      letterSpacing: 1,
-                      height: 1.25,
-                      color: Color(0xffeee8fc),
-                      decoration: TextDecoration.none,
-                    ),
+                  child: AnimatedBuilder(
+                    animation: progress,
+                    builder: (context, _) {
+                      final t = progress.value;
+                      final glow = reducedMotion
+                          ? 0.0
+                          : Curves.easeOut.transform(
+                              ((t - .15) / .7).clamp(0.0, 1.0),
+                            );
+                      final shimmer = ((t - .42) / .48).clamp(0.0, 1.0);
+                      final text = Text(
+                        'Dream Space',
+                        textDirection: TextDirection.ltr,
+                        textAlign: TextAlign.center,
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          fontFamily: 'Lora',
+                          fontSize: 28,
+                          fontWeight: FontWeight.w400,
+                          letterSpacing: 1,
+                          height: 1.25,
+                          color: const Color(0xffeee8fc),
+                          decoration: TextDecoration.none,
+                          shadows: glow > 0
+                              ? [
+                                  Shadow(
+                                    color: const Color(
+                                      0xffc0acff,
+                                    ).withValues(alpha: .36 * glow),
+                                    blurRadius: 14 * glow,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                      );
+                      if (reducedMotion || shimmer <= 0 || shimmer >= 1) {
+                        return text;
+                      }
+                      final sweep = -0.35 + shimmer * 1.7;
+                      return ShaderMask(
+                        blendMode: BlendMode.srcATop,
+                        shaderCallback: (bounds) => LinearGradient(
+                          begin: Alignment(sweep - 0.28, -0.2),
+                          end: Alignment(sweep + 0.28, 0.2),
+                          colors: [
+                            Colors.transparent,
+                            const Color(0xfffff8eb).withValues(alpha: .65),
+                            Colors.transparent,
+                          ],
+                          stops: const [0, .5, 1],
+                        ).createShader(bounds),
+                        child: text,
+                      );
+                    },
                   ),
                 ),
               ],
@@ -445,7 +519,55 @@ class _LaunchOrbitPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const center = Offset(140, 90);
     const lavender = Color(0xffc0acff);
-    final phase = Curves.easeInOutCubic.transform(progress.value);
+    const cream = Color(0xfffff6e5);
+    final t = progress.value;
+    final phase = Curves.easeInOutCubic.transform(t);
+    final bloom = Curves.easeOutCubic.transform(t);
+
+    // Atmospheric lunar aura behind the crescent, fading in from 0 so frame 0
+    // remains identical to the static storyboard.
+    if (!reducedMotion && t > 0) {
+      final auraPulse = 1 + .08 * math.sin(t * math.pi * 2.6);
+      final auraRadius = (56 + 22 * bloom) * auraPulse;
+      canvas.drawCircle(
+        center,
+        auraRadius,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            center,
+            auraRadius,
+            [
+              cream.withValues(alpha: .13 * bloom),
+              lavender.withValues(alpha: .16 * bloom),
+              const Color(0xff5b47a8).withValues(alpha: .07 * bloom),
+              Colors.transparent,
+            ],
+            const [0, .35, .68, 1],
+          ),
+      );
+    }
+
+    // Secondary counter-tilted ethereal orbit for subtle 3D depth.
+    if (!reducedMotion && t > 0) {
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.rotate(.26);
+      final outerOrbit = Rect.fromCenter(
+        center: Offset.zero,
+        width: 214,
+        height: 124,
+      );
+      canvas.drawOval(
+        outerOrbit,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .55
+          ..color = lavender.withValues(alpha: .09 * bloom),
+      );
+      canvas.restore();
+    }
+
+    // Main orbit ring (matches storyboard at t == 0).
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(-.38);
@@ -455,45 +577,117 @@ class _LaunchOrbitPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = .65
-        ..color = lavender.withValues(
-          alpha: .14 + .06 * Curves.easeOut.transform(progress.value),
-        ),
+        ..color = lavender.withValues(alpha: .14 + .12 * bloom),
     );
     if (!reducedMotion && phase > 0) {
-      final angle = -.9 + phase * 1.8;
+      final angle = -.9 + phase * 1.85;
+      // Soft luminous tail glow + crisp inner arc.
       canvas.drawArc(
         orbit,
-        angle - .45,
-        .45,
+        angle - .78,
+        .78,
         false,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
+          ..strokeWidth = 3.2
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5)
           ..shader = ui.Gradient.sweep(
             Offset.zero,
-            [lavender.withValues(alpha: 0), lavender.withValues(alpha: .6)],
+            [lavender.withValues(alpha: 0), lavender.withValues(alpha: .42)],
             null,
             TileMode.clamp,
-            angle - .45,
+            angle - .78,
             angle,
           ),
       );
+      canvas.drawArc(
+        orbit,
+        angle - .68,
+        .68,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.25
+          ..strokeCap = StrokeCap.round
+          ..shader = ui.Gradient.sweep(
+            Offset.zero,
+            [
+              lavender.withValues(alpha: 0),
+              lavender.withValues(alpha: .55),
+              cream.withValues(alpha: .9),
+            ],
+            const [0, .65, 1],
+            TileMode.clamp,
+            angle - .68,
+            angle,
+          ),
+      );
+
+      // Trailing stardust sparkles along the comet wake.
+      for (var i = 1; i <= 4; i++) {
+        final back = angle - i * .14;
+        final drift = math.sin(t * 14 + i * 2.1) * (1.5 + i * .45);
+        final dust = Offset(
+          (91 + drift) * math.cos(back),
+          (54 - drift * .6) * math.sin(back),
+        );
+        final alpha = (.58 - i * .12) * math.sin(phase * math.pi).clamp(.25, 1);
+        canvas.drawCircle(
+          dust,
+          1.35 - i * .22,
+          Paint()..color = cream.withValues(alpha: alpha.clamp(0.0, 1.0)),
+        );
+      }
+
       final point = Offset(91 * math.cos(angle), 54 * math.sin(angle));
-      // The comet breathes: a slow sine swell instead of a static halo.
-      final breathe = .5 + .5 * math.sin(progress.value * math.pi * 3.1);
+      final breathe = .5 + .5 * math.sin(t * math.pi * 3.4);
       canvas.drawCircle(
         point,
-        5 + breathe * 2,
+        6.5 + breathe * 2.8,
         Paint()
-          ..color = lavender.withValues(alpha: .28 + .16 * breathe)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+          ..color = lavender.withValues(alpha: .36 + .2 * breathe)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.5),
       );
-      canvas.drawCircle(point, 1.5, Paint()..color = const Color(0xfff5eddf));
+      canvas.drawCircle(point, 2.0, Paint()..color = cream);
+      // Tiny 4-point star flare on the comet head.
+      final flare = 4.2 + breathe * 2.0;
+      final flarePaint = Paint()
+        ..color = cream.withValues(alpha: .72 + .22 * breathe)
+        ..strokeWidth = .75
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        point.translate(-flare, 0),
+        point.translate(flare, 0),
+        flarePaint,
+      );
+      canvas.drawLine(
+        point.translate(0, -flare),
+        point.translate(0, flare),
+        flarePaint,
+      );
     }
     canvas.restore();
 
-    // Stars fade in with a slow, out-of-phase twinkle rather than a static
-    // alpha, so the night sky feels alive while the crescent fills.
+    // Expanding luminous ripple ring synchronized with crescent completion.
+    if (!reducedMotion && t > .74) {
+      final rippleT = Curves.easeOutCubic.transform(
+        ((t - .74) / .26).clamp(0.0, 1.0),
+      );
+      final rippleRadius = 26 + rippleT * 62;
+      final rippleAlpha = (1 - rippleT) * .42;
+      canvas.drawCircle(
+        center,
+        rippleRadius,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6 * (1 - rippleT * .5)
+          ..color = cream.withValues(alpha: rippleAlpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2),
+      );
+    }
+
+    // Anchor stars (identical at t == 0, glowing & twinkling as t advances).
     const stars = [
       (Offset(213, 44), 3.4, .0),
       (Offset(65, 119), 2.5, .55),
@@ -502,33 +696,61 @@ class _LaunchOrbitPainter extends CustomPainter {
     for (final star in stars) {
       final twinkle = reducedMotion
           ? 0.0
-          : .5 +
-                .5 *
-                    math.sin(
-                      progress.value * math.pi * 2.4 + star.$3 * math.pi,
-                    );
+          : .5 + .5 * math.sin(t * math.pi * 3.0 + star.$3 * math.pi);
+      final alpha =
+          (.45 + .25 * phase) * (reducedMotion ? 1 : .72 + .28 * twinkle);
+      if (!reducedMotion && t > 0) {
+        canvas.drawCircle(
+          star.$1,
+          star.$2 * (1.2 + .5 * twinkle),
+          Paint()
+            ..color = lavender.withValues(alpha: .28 * twinkle * bloom)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+        );
+      }
       final paint = Paint()
-        ..color = lavender.withValues(
-          alpha: (.45 + .15 * phase) * (reducedMotion ? 1 : .75 + .25 * twinkle),
-        )
-        ..strokeWidth = .8
+        ..color = Color.lerp(lavender, cream, twinkle * .45)!
+            .withValues(alpha: alpha.clamp(0.0, 1.0))
+        ..strokeWidth = .85
         ..strokeCap = StrokeCap.round;
-      canvas.drawLine(
-        star.$1.translate(-star.$2, 0),
-        star.$1.translate(star.$2, 0),
-        paint,
-      );
-      canvas.drawLine(
-        star.$1.translate(0, -star.$2),
-        star.$1.translate(0, star.$2),
-        paint,
-      );
+      final arm = star.$2 * (reducedMotion ? 1 : .95 + .22 * twinkle);
+      canvas.drawLine(star.$1.translate(-arm, 0), star.$1.translate(arm, 0), paint);
+      canvas.drawLine(star.$1.translate(0, -arm), star.$1.translate(0, arm), paint);
     }
+
+    // Secondary micro-stars that softly awaken as the night sky illuminates.
+    if (!reducedMotion && t > 0) {
+      const microStars = [
+        (Offset(238, 108), 1.4, .2),
+        (Offset(44, 62), 1.2, .7),
+        (Offset(196, 130), 1.5, 1.25),
+        (Offset(118, 22), 1.1, 1.7),
+        (Offset(54, 154), 1.3, 2.2),
+      ];
+      for (final ms in microStars) {
+        final tw = .5 + .5 * math.sin(t * math.pi * 3.6 + ms.$3 * math.pi);
+        canvas.drawCircle(
+          ms.$1,
+          ms.$2 * (.7 + .4 * tw),
+          Paint()..color = cream.withValues(alpha: .42 * bloom * tw),
+        );
+      }
+    }
+
     final ink = Paint()
       ..strokeWidth = .65
-      ..color = lavender.withValues(alpha: .28);
+      ..color = lavender.withValues(alpha: .28 + .18 * phase);
     canvas.drawLine(const Offset(106, 210), const Offset(128, 210), ink);
     canvas.drawLine(const Offset(152, 210), const Offset(174, 210), ink);
+    if (!reducedMotion && phase > 0) {
+      canvas.drawCircle(
+        const Offset(140, 210),
+        6.5 * phase,
+        Paint()
+          ..color = lavender.withValues(alpha: .26 * phase)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+    }
     canvas.drawPath(
       Path()
         ..moveTo(140, 207)
@@ -536,7 +758,9 @@ class _LaunchOrbitPainter extends CustomPainter {
         ..lineTo(140, 213)
         ..lineTo(137, 210)
         ..close(),
-      Paint()..color = lavender.withValues(alpha: .4 + .3 * phase),
+      Paint()
+        ..color = Color.lerp(lavender, cream, phase * .5)!
+            .withValues(alpha: .4 + .45 * phase),
     );
   }
 
@@ -567,7 +791,8 @@ class CrescentFillPainter extends CustomPainter {
       Path()
         ..addOval(Rect.fromCircle(center: const Offset(49, 29), radius: 24)),
     );
-    final phase = ((progress.value - .09) / .73).clamp(0.0, 1.0);
+    final t = progress.value;
+    final phase = ((t - .09) / .73).clamp(0.0, 1.0);
     final amount = Curves.easeInOutCubic.transform(phase);
     canvas.drawPath(
       crescent,
@@ -578,29 +803,61 @@ class CrescentFillPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = .8
-        ..color = const Color(0xffd1c5f5).withValues(alpha: .28),
+        ..color = const Color(0xffd1c5f5).withValues(alpha: .28 + .25 * amount),
     );
     if (amount > 0) {
       if (!reducedMotion) {
+        // Warm inner-to-outer lunar halo around the filling crescent.
         canvas.drawPath(
           crescent,
           Paint()
-            ..color = const Color(0xffad98e5).withValues(alpha: .2 * amount)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+            ..color = const Color(0xffad98e5).withValues(alpha: .32 * amount)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+        );
+        canvas.drawPath(
+          crescent,
+          Paint()
+            ..color = const Color(0xfff6edda).withValues(alpha: .24 * amount)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
         );
       }
       canvas.save();
       canvas.clipPath(crescent);
       final level = 66 - 56 * amount;
-      final amplitude = reducedMotion ? 0.0 : math.sin(amount * math.pi) * 1.15;
+      final amplitude = reducedMotion ? 0.0 : math.sin(amount * math.pi) * 1.45;
+
+      // Soft translucent back wave for liquid depth.
+      if (!reducedMotion && amount < .98) {
+        final backWave = Path()
+          ..moveTo(0, 76)
+          ..lineTo(0, level - 1.2);
+        for (var x = 0.0; x <= 76; x += 2) {
+          backWave.lineTo(
+            x,
+            level - 1.0 + math.sin(x / 11 - t * 6.5 + 1.4) * (amplitude * .85),
+          );
+        }
+        backWave.lineTo(76, 76);
+        backWave.close();
+        canvas.drawPath(
+          backWave,
+          Paint()..color = const Color(0xffd9cbff).withValues(alpha: .38),
+        );
+      }
+
+      // Main molten-moonlight liquid wave.
       final water = Path()
         ..moveTo(0, 76)
         ..lineTo(0, level);
+      final crest = Path();
       for (var x = 0.0; x <= 76; x += 2) {
-        water.lineTo(
-          x,
-          level + math.sin(x / 13 + progress.value * 7) * amplitude,
-        );
+        final y = level + math.sin(x / 12 + t * 8.2) * amplitude;
+        water.lineTo(x, y);
+        if (x == 0) {
+          crest.moveTo(x, y);
+        } else {
+          crest.lineTo(x, y);
+        }
       }
       water.lineTo(76, 76);
       water.close();
@@ -608,23 +865,79 @@ class CrescentFillPainter extends CustomPainter {
         water,
         Paint()
           ..shader = ui.Gradient.linear(
-            const Offset(20, 14),
-            const Offset(53, 65),
-            const [Color(0xfff6edda), Color(0xffe6dffa), Color(0xffad98e5)],
-            const [0, .55, 1],
+            const Offset(18, 12),
+            const Offset(55, 66),
+            const [
+              Color(0xfffff7e6),
+              Color(0xffece4ff),
+              Color(0xffb59ef0),
+            ],
+            const [0, .52, 1],
           ),
       );
+
+      // Luminous meniscus highlight along the top of the rising wave.
+      if (!reducedMotion && amount < .99) {
+        canvas.drawPath(
+          crest,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4
+            ..color = const Color(0xfffffdf7).withValues(alpha: .85)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
+        );
+        // Subtle rising luminous motes inside the filled liquid.
+        const motes = [
+          (22.0, .12, 1.0),
+          (31.0, .34, 1.3),
+          (26.0, .56, .9),
+          (38.0, .24, 1.1),
+          (45.0, .48, .85),
+        ];
+        for (final mote in motes) {
+          final rise = ((t * 1.4 + mote.$2) % 1.0);
+          final y = 66 - rise * (66 - level - 2).clamp(0.0, 56.0);
+          if (y > level + 2) {
+            final fade = math.sin(rise * math.pi);
+            canvas.drawCircle(
+              Offset(mote.$1 + math.sin(t * 7 + mote.$2 * 8) * 1.5, y),
+              mote.$3,
+              Paint()..color = const Color(0xfffffdf7).withValues(alpha: .6 * fade),
+            );
+          }
+        }
+      }
       canvas.restore();
-      if (!reducedMotion) {
-        final gleam = math.sin(
-          ((progress.value - .7) / .3).clamp(0.0, 1.0) * math.pi,
+
+      // Crisp double star gleam at the crescent horn when fill completes.
+      if (!reducedMotion && t > .68) {
+        final gleam = math.sin(((t - .68) / .32).clamp(0.0, 1.0) * math.pi);
+        const horn = Offset(61, 19);
+        canvas.drawCircle(
+          horn,
+          5.5 * gleam,
+          Paint()
+            ..color = const Color(0xfffff6e5).withValues(alpha: gleam * .45)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
         );
         final paint = Paint()
-          ..color = const Color(0xfff6edda).withValues(alpha: gleam * .8)
-          ..strokeWidth = .85
+          ..color = const Color(0xfffffdf7).withValues(alpha: gleam * .92)
+          ..strokeWidth = .95
           ..strokeCap = StrokeCap.round;
-        canvas.drawLine(const Offset(61, 16), const Offset(61, 22), paint);
-        canvas.drawLine(const Offset(58, 19), const Offset(64, 19), paint);
+        final major = 4.2 * gleam;
+        final minor = 2.4 * gleam;
+        canvas.drawLine(horn.translate(0, -major), horn.translate(0, major), paint);
+        canvas.drawLine(horn.translate(-major, 0), horn.translate(major, 0), paint);
+        canvas.drawLine(
+          horn.translate(-minor, -minor),
+          horn.translate(minor, minor),
+          paint..strokeWidth = .6,
+        );
+        canvas.drawLine(
+          horn.translate(minor, -minor),
+          horn.translate(-minor, minor),
+          paint,
+        );
       }
     }
     canvas.restore();

@@ -99,7 +99,7 @@ class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
           final t = secondary.value;
           return IgnorePointer(
             ignoring: t > 0.01,
-            child: Offstage(offstage: t >= 0.4, child: child),
+            child: Offstage(offstage: t > 0.0, child: child),
           );
         },
       );

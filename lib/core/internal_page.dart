@@ -344,6 +344,7 @@ class DreamInternalPage extends StatelessWidget {
                       fit: BoxFit.cover,
                       alignment: Alignment.centerRight,
                       cacheWidth: 1000,
+                      gaplessPlayback: true,
                     ),
                   ),
                 ),

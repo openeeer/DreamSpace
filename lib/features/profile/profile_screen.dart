@@ -168,6 +168,7 @@ class ProfileScreen extends ConsumerWidget {
                         'assets/backgrounds/nebula_foreground.webp',
                         fit: BoxFit.cover,
                         cacheWidth: 1000,
+                        gaplessPlayback: true,
                       ),
                     ),
                   ),

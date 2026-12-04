@@ -73,53 +73,68 @@ final class DreamLaunchHaptics: NSObject {
     } catch { stop(); return false }
   }
 
-  /// A "dream heartbeat": three soft transient taps land where the crescent
-  /// visibly crosses its fill milestones, and a rounded continuous swell
-  /// breathes underneath them, rising with the water level and fading before
-  /// the final tap. Sharpness stays low so the whole envelope feels organic
-  /// rather than mechanical.
+  /// Active, expressive lunar choreography synchronized with the crescent fill
+  /// and orbit comet: an ignition tick, rhythmic milestone pulses over a real
+  /// rising continuous swell, and a crisp double-beat climax as the crescent
+  /// completes and the luminous ripple expands.
   private func play(duration requested: Double, reduced: Bool) {
     guard requested.isFinite, engine != nil,
           UIApplication.shared.applicationState == .active else { return }
     let duration = min(2.2, max(1, requested))
-    func tap(_ time: Double, _ intensity: Float, sharpness: Float = 0.12) -> CHHapticEvent {
+    func tap(_ time: Double, _ intensity: Float, sharpness: Float = 0.35) -> CHHapticEvent {
       CHHapticEvent(eventType: .hapticTransient, parameters: [
         CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
         CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness)
       ], relativeTime: time)
     }
-    // Milestones match the crescent painter: fill begins ~0.09, crests ~0.55,
-    // completes ~0.82 of the launch timeline.
-    var events: [CHHapticEvent] = [
-      tap(duration * 0.10, 0.32),
-      tap(duration * 0.50, 0.46),
-      tap(duration * 0.82, 0.60, sharpness: 0.2)
-    ]
+    var events: [CHHapticEvent] = []
     var curves: [CHHapticParameterCurve] = []
     if !reduced {
-      // Soft heartbeat-echo after the crest, before the final tap.
-      events.append(tap(duration * 0.56, 0.18))
+      // Rhythmic transient accents synced to orbit ignition, wave crests,
+      // crescent completion (0.82), horn star gleam (0.88), and reveal (0.96).
+      events = [
+        tap(duration * 0.04, 0.52, sharpness: 0.45),
+        tap(duration * 0.10, 0.58, sharpness: 0.32),
+        tap(duration * 0.28, 0.50, sharpness: 0.38),
+        tap(duration * 0.46, 0.68, sharpness: 0.44),
+        tap(duration * 0.54, 0.42, sharpness: 0.30),
+        tap(duration * 0.68, 0.78, sharpness: 0.52),
+        tap(duration * 0.82, 0.98, sharpness: 0.68),
+        tap(duration * 0.88, 0.54, sharpness: 0.75),
+        tap(duration * 0.96, 0.36, sharpness: 0.28)
+      ]
+      // Continuous rising swell underneath the liquid fill. Base intensity must
+      // be non-zero because hapticIntensityControl multiplies the event value.
+      let swellStart = duration * 0.09
+      let swellSpan = duration * 0.72
       events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [
-        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.0),
-        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.05)
-      ], relativeTime: duration * 0.12, duration: duration * 0.52))
-      // The swell breathes: in, hold, out — like a sleeping rhythm.
-      curves = [CHHapticParameterCurve(parameterID: .hapticIntensityControl, controlPoints: [
-        .init(relativeTime: 0, value: 0),
-        .init(relativeTime: duration * 0.16, value: 0.42),
-        .init(relativeTime: duration * 0.34, value: 0.50),
-        .init(relativeTime: duration * 0.46, value: 0.28),
-        .init(relativeTime: duration * 0.55, value: 0.16),
-        .init(relativeTime: duration * 0.58, value: 0.0),
-        .init(relativeTime: duration * 0.60, value: 1),
-        .init(relativeTime: duration * 0.66, value: 0.55),
-        .init(relativeTime: duration * 0.76, value: 0.0),
-        .init(relativeTime: duration * 0.78, value: 1)
-      ], relativeTime: duration * 0.12)]
+        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.85),
+        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.32)
+      ], relativeTime: swellStart, duration: swellSpan))
+      curves = [
+        CHHapticParameterCurve(parameterID: .hapticIntensityControl, controlPoints: [
+          .init(relativeTime: 0, value: 0.18),
+          .init(relativeTime: swellSpan * 0.20, value: 0.55),
+          .init(relativeTime: swellSpan * 0.38, value: 0.42),
+          .init(relativeTime: swellSpan * 0.58, value: 0.74),
+          .init(relativeTime: swellSpan * 0.74, value: 0.62),
+          .init(relativeTime: swellSpan * 0.90, value: 0.95),
+          .init(relativeTime: swellSpan, value: 0.0)
+        ], relativeTime: swellStart),
+        CHHapticParameterCurve(parameterID: .hapticSharpnessControl, controlPoints: [
+          .init(relativeTime: 0, value: -0.10),
+          .init(relativeTime: swellSpan * 0.50, value: 0.15),
+          .init(relativeTime: swellSpan * 0.92, value: 0.42),
+          .init(relativeTime: swellSpan, value: 0.0)
+        ], relativeTime: swellStart)
+      ]
     } else {
-      // Reduce Motion keeps meaning without the wave: quieter, crisper taps.
-      events = [tap(duration * 0.10, 0.18, sharpness: 0.16),
-                tap(duration * 0.82, 0.26, sharpness: 0.24)]
+      // Reduce Motion keeps crisp milestones without the continuous wave.
+      events = [
+        tap(duration * 0.10, 0.38, sharpness: 0.34),
+        tap(duration * 0.50, 0.48, sharpness: 0.40),
+        tap(duration * 0.82, 0.65, sharpness: 0.48)
+      ]
     }
     do {
       let pattern = try CHHapticPattern(events: events, parameterCurves: curves)

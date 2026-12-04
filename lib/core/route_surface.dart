@@ -81,31 +81,30 @@ class _DreamRouteSurfaceState extends State<_DreamRouteSurface> {
       animation: listenable,
       child: widget.child,
       builder: (context, child) {
-        final primary = activeRoute.animation?.value ?? 1.0;
-        final secondary = activeRoute.secondaryAnimation?.value ?? 0.0;
-        final dim = Curves.easeOutCubic.transform(secondary.clamp(0.0, 1.0));
+        final primary = (activeRoute.animation?.value ?? 1.0).clamp(0.0, 1.0);
+        final secondary = (activeRoute.secondaryAnimation?.value ?? 0.0).clamp(
+          0.0,
+          1.0,
+        );
+        final dim = Curves.fastEaseInToSlowEaseOut.transform(secondary);
         final entering = primary > 0.0 && primary < 1.0;
-        Widget result = child!;
-        if (dim > 0.0) {
-          result = Stack(
-            fit: StackFit.expand,
-            children: [
-              result,
+        // Keep child at slot 0 of a stable Stack so toggling transition overlays
+        // never unmounts or remounts the route subtree or its UiKitViews.
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            child!,
+            if (dim > 0.0)
               Positioned.fill(
                 child: IgnorePointer(
                   child: ColoredBox(
-                    color: veilColor.withValues(alpha: (0.86 * dim).clamp(0.0, 1.0)),
+                    color: veilColor.withValues(
+                      alpha: (0.88 * dim).clamp(0.0, 1.0),
+                    ),
                   ),
                 ),
               ),
-            ],
-          );
-        }
-        if (entering) {
-          result = Stack(
-            fit: StackFit.expand,
-            children: [
-              result,
+            if (entering)
               Positioned(
                 left: 0,
                 top: 0,
@@ -126,6 +125,7 @@ class _DreamRouteSurfaceState extends State<_DreamRouteSurface> {
                   ),
                 ),
               ),
+            if (entering)
               Positioned(
                 left: 0,
                 top: 0,
@@ -133,10 +133,8 @@ class _DreamRouteSurfaceState extends State<_DreamRouteSurface> {
                 width: 1,
                 child: IgnorePointer(child: ColoredBox(color: edgeColor)),
               ),
-            ],
-          );
-        }
-        return result;
+          ],
+        );
       },
     );
   }

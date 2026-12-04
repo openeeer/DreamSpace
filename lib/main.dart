@@ -345,7 +345,7 @@ class DreamShell extends ConsumerWidget {
                       return IgnorePointer(
                         ignoring: t > 0.01,
                         child: Offstage(
-                          offstage: usesNativeGlass && t >= 0.4,
+                          offstage: usesNativeGlass && t > 0.0,
                           child: Transform.translate(
                             offset: Offset(0, slide * 130),
                             child: child,
