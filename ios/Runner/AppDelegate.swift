@@ -670,7 +670,7 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
           appearance.baseForegroundColor = .label
         }
         let symbol = config["symbol"] as? String
-        appearance.image = symbol.flatMap { UIImage(systemName: ) }
+        appearance.image = symbol.flatMap { UIImage(systemName: $0) }
           ?? (selected ? UIImage(systemName: "checkmark") : nil)
         appearance.imagePadding = large ? 10 : 8
         appearance.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
