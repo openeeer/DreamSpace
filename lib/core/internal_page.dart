@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -50,7 +51,8 @@ class DreamGlassSurface extends ConsumerWidget {
         MediaQuery.highContrastOf(context);
     final selected = preset == DreamGlass.selected;
     final border = BorderRadius.circular(radius);
-    Widget content = DecoratedBox(
+    final useRealGlass = usesNativeGlass && !opaque;
+    final tint = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: border,
         gradient: LinearGradient(
@@ -58,44 +60,66 @@ class DreamGlassSurface extends ConsumerWidget {
           end: Alignment.bottomRight,
           colors: light
               ? [
-                  Colors.white.withValues(alpha: opaque ? 1 : .96),
-                  const Color(0xffe6e1f5).withValues(alpha: opaque ? 1 : .94),
+                  Colors.white.withValues(
+                    alpha: opaque
+                        ? .98
+                        : useRealGlass
+                        ? .32
+                        : .78,
+                  ),
+                  const Color(0xffe9e4f7).withValues(
+                    alpha: opaque
+                        ? .96
+                        : useRealGlass
+                        ? .22
+                        : .68,
+                  ),
                 ]
               : [
-                  (selected ? const Color(0xff6952b1) : Palette.raised)
-                      .withValues(
-                        alpha: opaque
-                            ? 1
-                            : selected
-                            ? .68
-                            : .94,
-                      ),
-                  Palette.surface.withValues(alpha: opaque ? 1 : .92),
+                  (selected ? const Color(0xff6f58bd) : Colors.white).withValues(
+                    alpha: opaque
+                        ? (selected ? .94 : .12)
+                        : useRealGlass
+                        ? (selected ? .28 : .06)
+                        : (selected ? .52 : .09),
+                  ),
+                  Palette.surface.withValues(
+                    alpha: opaque
+                        ? .98
+                        : useRealGlass
+                        ? (selected ? .26 : .22)
+                        : (selected ? .78 : .68),
+                  ),
                 ],
         ),
         border: Border.all(
-          color: InternalStyle.accent(context).withValues(
-            alpha: opaque
-                ? .65
-                : selected
-                ? .75
-                : .14,
-          ),
-          width: .8,
+          color: selected
+              ? InternalStyle.accent(context).withValues(alpha: opaque ? .85 : .6)
+              : light
+              ? InternalStyle.accent(context).withValues(alpha: opaque ? .45 : .14)
+              : Colors.white.withValues(alpha: opaque ? .24 : .16),
+          width: selected ? .9 : .65,
         ),
       ),
       child: Padding(padding: padding, child: child),
     );
-    final floating =
-        preset == DreamGlass.navigation || preset == DreamGlass.modal;
-    if (usesNativeGlass && floating) {
+    Widget content;
+    if (useRealGlass) {
       content = NativeGlassBackdrop(
         radius: radius,
-        child: Padding(padding: padding, child: child),
+        clear: preset == DreamGlass.navigation,
+        child: tint,
       );
-    }
-    if (!floating || !usesNativeGlass) {
-      content = ClipRRect(borderRadius: border, child: content);
+    } else if (!opaque) {
+      content = ClipRRect(
+        borderRadius: border,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: tint,
+        ),
+      );
+    } else {
+      content = ClipRRect(borderRadius: border, child: tint);
     }
     if (onTap != null) {
       content = CupertinoButton(
@@ -110,7 +134,7 @@ class DreamGlassSurface extends ConsumerWidget {
     return DefaultTextStyle.merge(
       style: TextStyle(
         color: Theme.of(context).colorScheme.onSurface,
-        fontFamily: 'Inter',
+        fontFamily: uiFont,
       ),
       child: content,
     );
@@ -428,27 +452,34 @@ class DreamInternalPage extends StatelessWidget {
 }
 
 class DreamIconBubble extends StatelessWidget {
-  const DreamIconBubble(this.icon, {super.key});
+  const DreamIconBubble(this.icon, {super.key, this.color});
   final IconData icon;
+  final Color? color;
   @override
-  Widget build(BuildContext context) => Container(
-    width: 36,
-    height: 36,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      gradient: LinearGradient(
-        colors: [
-          InternalStyle.accent(context).withValues(alpha: .18),
-          InternalStyle.accent(context).withValues(alpha: .05),
-        ],
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    final tint = color ?? InternalStyle.accent(context);
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            tint.withValues(alpha: light ? .18 : .28),
+            tint.withValues(alpha: light ? .09 : .14),
+          ],
+        ),
+        border: Border.all(
+          color: tint.withValues(alpha: light ? .26 : .34),
+          width: .65,
+        ),
       ),
-      border: Border.all(
-        color: InternalStyle.accent(context).withValues(alpha: .3),
-        width: .8,
-      ),
-    ),
-    child: Icon(icon, size: 19, color: InternalStyle.accent(context)),
-  );
+      child: Icon(icon, size: 17, color: tint),
+    );
+  }
 }
 
 class DreamSettingsRow extends ConsumerWidget {
@@ -460,12 +491,14 @@ class DreamSettingsRow extends ConsumerWidget {
     this.trailing,
     this.onTap,
     this.child,
+    this.iconColor,
   });
   final IconData icon;
   final String title;
   final String? subtitle;
   final Widget? trailing, child;
   final VoidCallback? onTap;
+  final Color? iconColor;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final content = Padding(
@@ -475,7 +508,7 @@ class DreamSettingsRow extends ConsumerWidget {
         children: [
           Row(
             children: [
-              DreamIconBubble(icon),
+              DreamIconBubble(icon, color: iconColor),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -485,19 +518,20 @@ class DreamSettingsRow extends ConsumerWidget {
                       title,
                       style: TextStyle(
                         fontSize: 16,
-                        height: 1.3,
-                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w500,
+                        height: 1.25,
+                        fontFamily: uiFont,
                         color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                     if (subtitle != null) ...[
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 3),
                       Text(
                         subtitle!,
                         style: TextStyle(
                           fontSize: 13,
                           height: 1.35,
-                          fontFamily: 'Inter',
+                          fontFamily: uiFont,
                           color: InternalStyle.muted(context),
                         ),
                       ),
@@ -515,7 +549,7 @@ class DreamSettingsRow extends ConsumerWidget {
           if (trailing != null &&
               MediaQuery.textScalerOf(context).scale(16) > 22)
             Align(alignment: Alignment.centerRight, child: trailing!),
-          if (child != null) ...[const SizedBox(height: 14), child!],
+          if (child != null) ...[const SizedBox(height: 12), child!],
         ],
       ),
     );
@@ -543,42 +577,58 @@ class DreamSettingsSection extends StatelessWidget {
   final IconData? icon;
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (title != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Row(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 20, color: InternalStyle.accent(context)),
-                const SizedBox(width: 12),
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 15, color: InternalStyle.muted(context)),
+                  const SizedBox(width: 7),
+                ],
+                Expanded(
+                  child: Text(
+                    title!.toUpperCase(),
+                    style: TextStyle(
+                      fontFamily: uiFont,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: .45,
+                      color: InternalStyle.muted(context),
+                    ),
+                  ),
+                ),
               ],
-              Expanded(child: Text(title!, style: display(21))),
+            ),
+          ),
+        DreamGlassSurface(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: .5,
+                    thickness: .5,
+                    indent: 56,
+                    endIndent: 0,
+                    color: light
+                        ? Colors.black.withValues(alpha: .08)
+                        : Colors.white.withValues(alpha: .10),
+                  ),
+                children[i],
+              ],
             ],
           ),
         ),
-      DreamGlassSurface(
-        padding: EdgeInsets.zero,
-        child: Column(
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0)
-                Divider(
-                  height: 1,
-                  thickness: .7,
-                  indent: 62,
-                  endIndent: 18,
-                  color: InternalStyle.accent(context).withValues(alpha: .2),
-                ),
-              children[i],
-            ],
-          ],
-        ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class DreamGlassSwitch extends ConsumerWidget {
@@ -618,8 +668,8 @@ class DreamGlassSwitch extends ConsumerWidget {
       toggled: value,
       enabled: onChanged != null,
       child: CupertinoButton(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        minimumSize: const Size(58, 44),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        minimumSize: const Size(52, 44),
         onPressed: onChanged == null
             ? null
             : () {
@@ -629,16 +679,19 @@ class DreamGlassSwitch extends ConsumerWidget {
         child: AnimatedContainer(
           duration: Duration(milliseconds: reduced ? 0 : 210),
           curve: Curves.easeOutCubic,
-          width: 58,
-          height: 34,
-          padding: const EdgeInsets.all(3),
+          width: 51,
+          height: 31,
+          padding: const EdgeInsets.all(2),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            color: value ? const Color(0xff9c83ef) : const Color(0xff484965),
+            borderRadius: BorderRadius.circular(16),
+            color: value
+                ? InternalStyle.accent(context)
+                : Colors.white.withValues(alpha: .18),
             border: Border.all(
-              color: InternalStyle.accent(
-                context,
-              ).withValues(alpha: value ? .75 : .25),
+              color: value
+                  ? InternalStyle.accent(context).withValues(alpha: .85)
+                  : Colors.white.withValues(alpha: .16),
+              width: .6,
             ),
           ),
           child: AnimatedAlign(
@@ -646,13 +699,18 @@ class DreamGlassSwitch extends ConsumerWidget {
             curve: Curves.easeOutCubic,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
-              width: 26,
-              height: 26,
-              decoration: const BoxDecoration(
+              width: 27,
+              height: 27,
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [Colors.white, Color(0xffece8fa)],
-                ),
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: .22),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1.5),
+                  ),
+                ],
               ),
             ),
           ),
@@ -794,8 +852,11 @@ class DreamSegmentedControl<T> extends ConsumerWidget {
                 child: Text(
                   entry.value,
                   style: TextStyle(
-                    fontFamily: 'Inter',
+                    fontFamily: uiFont,
                     fontSize: 14,
+                    fontWeight: entry.key == value
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),

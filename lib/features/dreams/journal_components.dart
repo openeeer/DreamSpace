@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import '../../core/native_presentations.dart';
 import 'package:flutter/material.dart';
@@ -34,38 +35,83 @@ class JournalGlass extends ConsumerWidget {
           onPressed: button.onPressed,
         );
       }
-      if (floating) return NativeGlassBackdrop(radius: radius, child: child);
     }
     final light = Theme.of(context).brightness == Brightness.light;
     final opaque =
         ref.watch(settingsProvider)['opaque'] == 'true' ||
         MediaQuery.highContrastOf(context);
+    final useRealGlass = usesNativeGlass && !opaque;
+    final border = BorderRadius.circular(radius);
     final surface = DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: border,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: accent
-              ? [const Color(0xaaab8bf6), const Color(0x776e57bd)]
+              ? [const Color(0xc8a47ff8), const Color(0xb0684fc0)]
               : light
-              ? [const Color(0xfff5f2fc), const Color(0xffe9e5f3)]
+              ? [
+                  Colors.white.withValues(
+                    alpha: opaque
+                        ? .98
+                        : useRealGlass
+                        ? .32
+                        : .78,
+                  ),
+                  const Color(0xffe9e4f7).withValues(
+                    alpha: opaque
+                        ? .96
+                        : useRealGlass
+                        ? .22
+                        : .68,
+                  ),
+                ]
               : [
-                  Color(opaque ? 0xff171c3c : 0xf0171c3c),
-                  Color(opaque ? 0xff0e142f : 0xec0e142f),
+                  Colors.white.withValues(
+                    alpha: opaque
+                        ? .10
+                        : useRealGlass
+                        ? .06
+                        : .09,
+                  ),
+                  Color(
+                    opaque
+                        ? 0xf5111633
+                        : useRealGlass
+                        ? 0x3b0e142f
+                        : 0xab0e142f,
+                  ),
                 ],
         ),
         border: Border.all(
-          color: Palette.lavender.withValues(alpha: accent ? .65 : .14),
-          width: .7,
+          color: accent
+              ? Palette.lavender.withValues(alpha: .72)
+              : light
+              ? const Color(0xff6652b8).withValues(alpha: opaque ? .4 : .14)
+              : Colors.white.withValues(alpha: opaque ? .22 : .16),
+          width: .65,
         ),
       ),
       child: child,
     );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: surface,
-    );
+    if (useRealGlass) {
+      return NativeGlassBackdrop(
+        radius: radius,
+        clear: floating,
+        child: surface,
+      );
+    }
+    if (!opaque) {
+      return ClipRRect(
+        borderRadius: border,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: surface,
+        ),
+      );
+    }
+    return ClipRRect(borderRadius: border, child: surface);
   }
 }
 
@@ -124,6 +170,7 @@ class JournalFilter extends ConsumerWidget {
       return NativeGlassButton(
         label: label,
         selected: selected,
+        prominent: selected,
         onPressed: () {
           if (ref.read(settingsProvider)['haptics'] != 'false') {
             HapticFeedback.selectionClick();
@@ -135,6 +182,7 @@ class JournalFilter extends ConsumerWidget {
     final reduced =
         MediaQuery.disableAnimationsOf(context) ||
         ref.watch(settingsProvider)['animations'] == 'reduced';
+    final light = Theme.of(context).brightness == Brightness.light;
     return Semantics(
       selected: selected,
       child: CupertinoButton(
@@ -148,18 +196,26 @@ class JournalFilter extends ConsumerWidget {
         },
         child: AnimatedContainer(
           duration: reduced ? Duration.zero : const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(19),
-            color: Palette.lavender.withValues(alpha: selected ? .28 : .055),
+            borderRadius: BorderRadius.circular(20),
+            color: selected
+                ? Palette.lavender.withValues(alpha: light ? .22 : .26)
+                : light
+                ? Colors.white.withValues(alpha: .72)
+                : Colors.white.withValues(alpha: .07),
             border: Border.all(
-              color: Palette.lavender.withValues(alpha: selected ? .8 : .22),
+              color: selected
+                  ? Palette.lavender.withValues(alpha: .82)
+                  : light
+                  ? const Color(0xff6652b8).withValues(alpha: .16)
+                  : Colors.white.withValues(alpha: .15),
               width: .7,
             ),
             boxShadow: selected
                 ? [
                     BoxShadow(
-                      color: Palette.lavender.withValues(alpha: .2),
+                      color: Palette.lavender.withValues(alpha: .22),
                       blurRadius: 12,
                     ),
                   ]
@@ -168,8 +224,9 @@ class JournalFilter extends ConsumerWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 11,
+              fontFamily: uiFont,
+              fontSize: 12.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
@@ -301,6 +358,10 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(23),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: .16),
+                    width: .7,
+                  ),
                   boxShadow: const [
                     BoxShadow(color: Color(0x33080c29), blurRadius: 22),
                   ],

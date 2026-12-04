@@ -54,9 +54,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       String title,
       String subtitle,
       bool value,
-      ValueChanged<bool> changed,
-    ) => DreamSettingsRow(
+      ValueChanged<bool> changed, {
+      Color? iconColor,
+    }) => DreamSettingsRow(
       icon: icon,
+      iconColor: iconColor,
       title: title,
       subtitle: subtitle,
       trailing: DreamGlassSwitch(
@@ -130,6 +132,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             DreamSettingsRow(
               icon: CupertinoIcons.globe,
+              iconColor: Palette.blue,
               title: tr(en, 'Язык приложения', 'App language'),
               subtitle: tr(
                 en,
@@ -156,6 +159,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             DreamSettingsRow(
               icon: CupertinoIcons.wand_stars,
+              iconColor: Palette.lavender,
               title: tr(en, 'Оформление', 'Appearance'),
               subtitle: tr(
                 en,
@@ -212,9 +216,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 }
                 await controller.set('reminder', '$v');
               }),
+              iconColor: Palette.gold,
             ),
             DreamSettingsRow(
               icon: CupertinoIcons.clock,
+              iconColor: Palette.gold,
               title: tr(en, 'Время', 'Time'),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -224,10 +230,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     style: TextStyle(
                       color: InternalStyle.accent(context),
                       fontSize: 16,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  const Icon(CupertinoIcons.chevron_right, size: 17),
+                  const SizedBox(width: 6),
+                  Icon(
+                    CupertinoIcons.chevron_forward,
+                    size: 14,
+                    color: InternalStyle.muted(context),
+                  ),
                 ],
               ),
               onTap: working
@@ -278,6 +289,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               (v) => run(
                 () => controller.set('animations', v ? 'full' : 'reduced'),
               ),
+              iconColor: Palette.mint,
             ),
             toggle(
               CupertinoIcons.layers,
@@ -289,6 +301,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               settings['opaque'] == 'true',
               (v) => run(() => controller.set('opaque', '$v')),
+              iconColor: Palette.mint,
             ),
             toggle(
               CupertinoIcons.hand_draw,
@@ -300,6 +313,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               settings['haptics'] != 'false',
               (v) => run(() => controller.set('haptics', '$v')),
+              iconColor: Palette.mint,
             ),
           ],
         ),
@@ -310,6 +324,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             DreamSettingsRow(
               icon: CupertinoIcons.cloud_upload,
+              iconColor: const Color(0xff9c8bf5),
               title: tr(en, 'Расшифровка на сервере', 'Server transcription'),
               subtitle: tr(
                 en,
@@ -349,29 +364,71 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             DreamSettingsRow(
               icon: CupertinoIcons.square_arrow_up,
+              iconColor: Palette.blue,
               title: tr(en, 'Экспортировать JSON', 'Export JSON'),
+              trailing: Icon(
+                CupertinoIcons.chevron_forward,
+                size: 14,
+                color: InternalStyle.muted(context),
+              ),
               onTap: working ? null : () => export(false),
             ),
             DreamSettingsRow(
               icon: CupertinoIcons.doc_text,
+              iconColor: Palette.blue,
               title: tr(en, 'Экспортировать Markdown', 'Export Markdown'),
+              trailing: Icon(
+                CupertinoIcons.chevron_forward,
+                size: 14,
+                color: InternalStyle.muted(context),
+              ),
               onTap: working ? null : () => export(true),
             ),
             DreamSettingsRow(
               icon: CupertinoIcons.moon,
+              iconColor: Palette.gold,
               title: tr(en, 'Удалить примеры снов', 'Remove sample dreams'),
+              trailing: Icon(
+                CupertinoIcons.chevron_forward,
+                size: 14,
+                color: InternalStyle.muted(context),
+              ),
               onTap: working ? null : () => clear(true),
             ),
             DreamSettingsRow(
               icon: CupertinoIcons.trash,
+              iconColor: const Color(0xffed9aaa),
               title: tr(en, 'Удалить все сны', 'Delete all dreams'),
+              trailing: Icon(
+                CupertinoIcons.chevron_forward,
+                size: 14,
+                color: InternalStyle.muted(context),
+              ),
               onTap: working ? null : () => clear(false),
             ),
           ],
         ),
         const SizedBox(height: Rhythm.section),
-        Center(child: Text('DreamSpace · 1.0.0', style: display(19))),
-        const SizedBox(height: 8),
+        DreamSettingsSection(
+          children: [
+            DreamSettingsRow(
+              icon: CupertinoIcons.doc_plaintext,
+              iconColor: InternalStyle.muted(context),
+              title: tr(en, 'Лицензии', 'Licenses'),
+              trailing: Icon(
+                CupertinoIcons.chevron_forward,
+                size: 14,
+                color: InternalStyle.muted(context),
+              ),
+              onTap: () => Navigator.of(context).push(
+                dreamPageRoute(context, const DreamLicensesPage()),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: Rhythm.section),
+        Center(child: Text('DreamSpace · 1.0.0', style: display(17))),
+        const SizedBox(height: 6),
         Text(
           tr(
             en,
@@ -380,12 +437,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           textAlign: TextAlign.center,
           style: TextStyle(color: InternalStyle.muted(context), fontSize: 13),
-        ),
-        CupertinoButton(
-          onPressed: () => Navigator.of(context).push(
-            dreamPageRoute(context, const DreamLicensesPage()),
-          ),
-          child: Text(tr(en, 'Лицензии', 'Licenses')),
         ),
         if (working) const Center(child: CupertinoActivityIndicator()),
       ],

@@ -126,7 +126,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                           child: Text(
                             tr(en, 'Пропустить', 'Skip'),
                             style: TextStyle(
-                              fontFamily: 'Inter',
+                              fontFamily: uiFont,
                               fontSize: 14,
                               color: muted,
                             ),
@@ -328,7 +328,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                                       ),
                                                 textAlign: TextAlign.center,
                                                 style: TextStyle(
-                                                  fontFamily: 'Inter',
+                                                  fontFamily: uiFont,
                                                   fontSize: 17,
                                                   fontWeight: FontWeight.w600,
                                                   color: light

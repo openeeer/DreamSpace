@@ -151,7 +151,7 @@ class _DreamTabBarState extends State<DreamTabBar> {
                           widget.labels[i],
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontFamily: 'Inter',
+                            fontFamily: uiFont,
                             fontSize: 11,
                             fontWeight: widget.index == i
                                 ? FontWeight.w600

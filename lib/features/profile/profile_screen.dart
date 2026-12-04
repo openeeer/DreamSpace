@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/design.dart';
+import '../../core/internal_page.dart';
 import '../../data/providers.dart';
 import '../dreams/journal_components.dart';
 import '../insights/analytics.dart';
@@ -291,6 +292,7 @@ class DreamProfileMenu extends StatelessWidget {
           'The people who visit your dreams',
         ),
         '/characters',
+        Palette.lavender,
       ),
       (
         CupertinoIcons.photo,
@@ -301,45 +303,52 @@ class DreamProfileMenu extends StatelessWidget {
           'Saved places, people and symbols',
         ),
         '/elements',
+        Palette.blue,
       ),
       (
         CupertinoIcons.chart_bar_fill,
         tr(en, 'Наблюдения', 'Insights'),
         tr(en, 'Аналитика твоих снов', 'Patterns in your dreams'),
         '/insights',
+        Palette.mint,
       ),
       (
         CupertinoIcons.calendar,
         tr(en, 'Календарь снов', 'Dream Calendar'),
         tr(en, 'История по дням', 'Your history, day by day'),
         '/calendar',
+        Palette.gold,
       ),
       (
         CupertinoIcons.gear,
         tr(en, 'Настройки', 'Settings'),
         tr(en, 'Персонализация и параметры', 'Personalization and preferences'),
         '/settings',
+        const Color(0xff9c8bf5),
       ),
     ];
     return JournalGlass(
       radius: ProfileStyle.panelRadius,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         child: Column(
           children: [
             for (var i = 0; i < items.length; i++) ...[
               if (i > 0)
-                const Divider(
-                  height: 1,
-                  thickness: .7,
-                  indent: 60,
-                  color: ProfileStyle.divider,
+                Divider(
+                  height: .5,
+                  thickness: .5,
+                  indent: 44,
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? Colors.black.withValues(alpha: .08)
+                      : Colors.white.withValues(alpha: .10),
                 ),
               DreamProfileMenuItem(
                 icon: items[i].$1,
                 title: items[i].$2,
                 subtitle: items[i].$3,
                 path: items[i].$4,
+                iconColor: items[i].$5,
               ),
             ],
           ],
@@ -356,9 +365,11 @@ class DreamProfileMenuItem extends ConsumerWidget {
     required this.title,
     required this.subtitle,
     required this.path,
+    this.iconColor,
   });
   final IconData icon;
   final String title, subtitle, path;
+  final Color? iconColor;
   @override
   Widget build(BuildContext context, WidgetRef ref) => CupertinoButton(
     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -370,26 +381,7 @@ class DreamProfileMenuItem extends ConsumerWidget {
     },
     child: Row(
       children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Palette.lavender.withValues(alpha: .24),
-                Palette.lavender.withValues(alpha: .07),
-              ],
-            ),
-            border: Border.all(
-              color: Palette.lavender.withValues(alpha: .3),
-              width: .7,
-            ),
-          ),
-          child: Icon(icon, color: Palette.lavender, size: 19),
-        ),
+        DreamIconBubble(icon, color: iconColor),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
@@ -397,16 +389,19 @@ class DreamProfileMenuItem extends ConsumerWidget {
             children: [
               Text(
                 title,
-                style: display(
-                  17,
-                ).copyWith(color: Theme.of(context).colorScheme.onSurface),
+                style: TextStyle(
+                  fontFamily: uiFont,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Text(
                 subtitle,
                 style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 11,
+                  fontFamily: uiFont,
+                  fontSize: 12,
                   height: 1.35,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -415,10 +410,10 @@ class DreamProfileMenuItem extends ConsumerWidget {
           ),
         ),
         const SizedBox(width: 8),
-        const Icon(
-          CupertinoIcons.chevron_right,
-          size: 17,
-          color: Palette.lavender,
+        Icon(
+          CupertinoIcons.chevron_forward,
+          size: 14,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ],
     ),

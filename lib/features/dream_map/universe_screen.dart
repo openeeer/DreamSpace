@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
+import '../../core/native_glass.dart';
 import '../../core/native_presentations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -451,10 +452,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 const SizedBox(height: 8),
                 SizedBox(
                   height: math.max(
-                    48,
-                    MediaQuery.textScalerOf(context).scale(14) + 28,
+                    52,
+                    MediaQuery.textScalerOf(context).scale(14) + 32,
                   ),
                   child: ListView(
+                    clipBehavior: Clip.none,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     scrollDirection: Axis.horizontal,
                     physics: const BouncingScrollPhysics(),
@@ -510,8 +512,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   onPressed: () => select(d.id),
                                   child: Text(
                                     dreamTitle(d, en),
-                                    style: const TextStyle(
-                                      fontFamily: 'Inter',
+                                    style: TextStyle(
+                                      fontFamily: uiFont,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -656,29 +658,54 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                                                 shape: BoxShape
                                                                     .circle,
                                                                 border: Border.all(
-                                                                  color: Palette
-                                                                      .lavender
-                                                                      .withValues(
-                                                                        alpha:
-                                                                            selected ==
-                                                                                d.id
-                                                                            ? 1
-                                                                            : .65,
-                                                                      ),
+                                                                  width:
+                                                                      selected ==
+                                                                          d.id
+                                                                      ? 2.2
+                                                                      : 1.2,
+                                                                  color:
+                                                                      (d.mood !=
+                                                                              null
+                                                                          ? moodColor(
+                                                                              d.mood,
+                                                                            )
+                                                                          : Palette
+                                                                                .lavender)
+                                                                          .withValues(
+                                                                            alpha:
+                                                                                selected ==
+                                                                                    d.id
+                                                                                ? 1
+                                                                                : .72,
+                                                                          ),
                                                                 ),
                                                                 boxShadow: [
                                                                   BoxShadow(
-                                                                    color: Palette
-                                                                        .lavender
-                                                                        .withValues(
-                                                                          alpha:
-                                                                              selected ==
-                                                                                  d.id
-                                                                              ? .3
-                                                                              : .14,
-                                                                        ),
+                                                                    color:
+                                                                        (d.mood !=
+                                                                                null
+                                                                            ? moodColor(
+                                                                                d.mood,
+                                                                              )
+                                                                            : Palette
+                                                                                  .lavender)
+                                                                            .withValues(
+                                                                              alpha:
+                                                                                  selected ==
+                                                                                      d.id
+                                                                                  ? .42
+                                                                                  : .18,
+                                                                            ),
                                                                     blurRadius:
-                                                                        12,
+                                                                        selected ==
+                                                                            d.id
+                                                                        ? 20
+                                                                        : 12,
+                                                                    spreadRadius:
+                                                                        selected ==
+                                                                            d.id
+                                                                        ? 2
+                                                                        : 0,
                                                                   ),
                                                                 ],
                                                               ),
@@ -693,27 +720,78 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                                             const SizedBox(
                                                               height: 7,
                                                             ),
-                                                            Text(
-                                                              dreamTitle(d, en),
-                                                              maxLines: 2,
-                                                              overflow:
-                                                                  TextOverflow
-                                                                      .ellipsis,
-                                                              textAlign:
-                                                                  TextAlign
-                                                                      .center,
-                                                              style: const TextStyle(
-                                                                fontSize: 13,
-                                                                height: 1.15,
-                                                                shadows: [
-                                                                  Shadow(
-                                                                    color: Color(
-                                                                      0xff080c24,
-                                                                    ),
-                                                                    blurRadius:
-                                                                        4,
+                                                            Container(
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        8,
+                                                                    vertical: 3,
                                                                   ),
-                                                                ],
+                                                              decoration: BoxDecoration(
+                                                                color:
+                                                                    Theme.of(
+                                                                          context,
+                                                                        ).brightness ==
+                                                                        Brightness
+                                                                            .light
+                                                                    ? Colors
+                                                                          .white
+                                                                          .withValues(
+                                                                            alpha:
+                                                                                .8,
+                                                                          )
+                                                                    : const Color(
+                                                                        0xcc0a0f26,
+                                                                      ),
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      10,
+                                                                    ),
+                                                                border: Border.all(
+                                                                  color:
+                                                                      selected ==
+                                                                          d.id
+                                                                      ? Palette
+                                                                            .lavender
+                                                                            .withValues(
+                                                                              alpha:
+                                                                                  .6,
+                                                                            )
+                                                                      : Colors
+                                                                            .white
+                                                                            .withValues(
+                                                                              alpha:
+                                                                                  .12,
+                                                                            ),
+                                                                  width: .6,
+                                                                ),
+                                                              ),
+                                                              child: Text(
+                                                                dreamTitle(
+                                                                  d,
+                                                                  en,
+                                                                ),
+                                                                maxLines: 2,
+                                                                overflow:
+                                                                    TextOverflow
+                                                                        .ellipsis,
+                                                                textAlign:
+                                                                    TextAlign
+                                                                        .center,
+                                                                style: TextStyle(
+                                                                  fontFamily:
+                                                                      uiFont,
+                                                                  fontSize:
+                                                                      12.5,
+                                                                  fontWeight:
+                                                                      selected ==
+                                                                          d.id
+                                                                      ? FontWeight
+                                                                            .w600
+                                                                      : FontWeight
+                                                                            .w500,
+                                                                  height: 1.15,
+                                                                ),
                                                               ),
                                                             ),
                                                           ],
@@ -731,24 +809,58 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                 ),
                               ),
                             ),
-                          if (showReset)
-                            Positioned(
-                              right: 20,
-                              top: 8,
-                              child: JournalGlass(
-                                radius: 24,
-                                child: JournalIconButton(
-                                  key: const ValueKey('map-reset'),
-                                  label: tr(en, 'Вся карта', 'Fit all'),
-                                  icon: CupertinoIcons
-                                      .arrow_up_left_arrow_down_right,
-                                  onPressed: () {
-                                    haptic();
-                                    fit();
-                                  },
-                                ),
-                              ),
+                          Positioned(
+                            right: 20,
+                            top: 8,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (dreams.isNotEmpty)
+                                  IgnorePointer(
+                                    child: JournalGlass(
+                                      radius: 20,
+                                      floating: true,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 8,
+                                        ),
+                                        child: Text(
+                                          en
+                                              ? '${dreams.length} · ${edges.length} links'
+                                              : '${dreams.length} · ${edges.length} связей',
+                                          style: TextStyle(
+                                            fontFamily: uiFont,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (showReset) ...[
+                                  const SizedBox(width: 8),
+                                  JournalGlass(
+                                    radius: 24,
+                                    floating: true,
+                                    child: JournalIconButton(
+                                      key: const ValueKey('map-reset'),
+                                      label: tr(en, 'Вся карта', 'Fit all'),
+                                      icon: CupertinoIcons
+                                          .arrow_up_left_arrow_down_right,
+                                      onPressed: () {
+                                        haptic();
+                                        fit();
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
+                          ),
                         ],
                       );
                     },
@@ -797,20 +909,49 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         ),
                       )
                     : JournalGlass(
+                        radius: 26,
                         floating: true,
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                          padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Row(
                                 children: [
+                                  SizedBox(
+                                    width: 46,
+                                    height: 46,
+                                    child: DreamArtwork(
+                                      current.artwork,
+                                      radius: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
                                   Expanded(
-                                    child: Text(
-                                      dreamTitle(current, en),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: display(20),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          dreamTitle(current, en),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: display(18),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${formatDate(current.date, en)} · ${current.mood?.label(en) ?? current.type.label(en)}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: uiFont,
+                                            fontSize: 12,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   JournalIconButton(
@@ -822,18 +963,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   ),
                                 ],
                               ),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  '${formatDate(current.date, en)} · ${current.type.label(en)}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
+                              const SizedBox(height: 10),
                               Row(
                                 children: [
                                   Expanded(
@@ -843,23 +973,48 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                         'Связей: ${related.length}',
                                         'Connections: ${related.length}',
                                       ),
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                  ),
-                                  CupertinoButton(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                    ),
-                                    onPressed: () =>
-                                        context.push('/dream/${current.id}'),
-                                    child: Text(
-                                      tr(en, 'Открыть сон', 'Open dream'),
-                                      style: const TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: 13,
+                                      style: TextStyle(
+                                        fontFamily: uiFont,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
                                       ),
                                     ),
                                   ),
+                                  if (usesNativeGlass)
+                                    NativeGlassButton(
+                                      label: tr(en, 'Открыть сон', 'Open dream'),
+                                      prominent: true,
+                                      onPressed: () =>
+                                          context.push('/dream/${current.id}'),
+                                    )
+                                  else
+                                    CupertinoButton(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                      minimumSize: const Size(44, 36),
+                                      color: Palette.lavender.withValues(
+                                        alpha: .22,
+                                      ),
+                                      borderRadius: BorderRadius.circular(18),
+                                      onPressed: () =>
+                                          context.push('/dream/${current.id}'),
+                                      child: Text(
+                                        tr(en, 'Открыть сон', 'Open dream'),
+                                        style: TextStyle(
+                                          fontFamily: uiFont,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ],
@@ -933,19 +1088,36 @@ class UniverseConnections extends CustomPainter {
       final curve = Path()
         ..moveTo(start.dx, start.dy)
         ..quadraticBezierTo(mid.dx, mid.dy, end.dx, end.dy);
+      if (active) {
+        canvas.drawPath(
+          curve,
+          Paint()
+            ..color = Palette.lavender.withValues(alpha: alpha * .32)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3.5
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+        );
+      }
       canvas.drawPath(
         curve,
         Paint()
           ..color = Palette.lavender.withValues(alpha: alpha)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
+          ..strokeWidth = active ? 1.25 : .9,
       );
       if (active && stars++ < 8) {
         final p = (start + mid * 2 + end) / 4;
         canvas.drawCircle(
           p,
+          3.6,
+          Paint()
+            ..color = Palette.lavender.withValues(alpha: .32)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+        );
+        canvas.drawCircle(
+          p,
           2,
-          Paint()..color = Palette.lavender.withValues(alpha: .65),
+          Paint()..color = const Color(0xfff5eddf).withValues(alpha: .85),
         );
       }
     }

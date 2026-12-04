@@ -88,7 +88,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 7,
                     mainAxisExtent:
-                        44 + MediaQuery.textScalerOf(context).scale(16),
+                        48 + MediaQuery.textScalerOf(context).scale(22),
                   ),
                   itemBuilder: (context, i) {
                     final day = i - offset + 1;
@@ -150,7 +150,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                   if (items.length > 3)
                                     const Text(
                                       '+',
-                                      style: TextStyle(fontSize: 8),
+                                      textScaler: TextScaler.noScaling,
+                                      style: TextStyle(fontSize: 9),
                                     ),
                                 ],
                               ),

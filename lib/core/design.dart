@@ -43,12 +43,16 @@ String dreamTitle(Dream dream, bool en) {
       : dream.title;
 }
 
-TextStyle display(double size) => TextStyle(
-  fontFamily: 'Lora',
+/// Native SF Pro on iOS (null fontFamily uses Cupertino/iOS optical SF Pro);
+/// geometric Inter fallback on Android and Windows.
+String? get uiFont => usesNativeGlass ? null : 'Inter';
+
+TextStyle display(double size, {FontWeight? weight}) => TextStyle(
+  fontFamily: uiFont,
   fontSize: size,
-  height: 1.13,
-  fontWeight: FontWeight.w400,
-  letterSpacing: -.5,
+  height: size >= 24 ? 1.12 : 1.2,
+  fontWeight: weight ?? (size >= 24 ? FontWeight.w700 : FontWeight.w600),
+  letterSpacing: size >= 24 ? -.55 : -.25,
 );
 Color moodColor(Mood? mood) => switch (mood) {
   Mood.happy => Palette.gold,
@@ -80,19 +84,19 @@ ThemeData dreamTheme({bool light = false}) {
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: Colors.transparent,
-    fontFamily: 'Inter',
+    fontFamily: uiFont,
     splashFactory: NoSplash.splashFactory,
     iconTheme: const IconThemeData(size: 21),
     textTheme: ThemeData(brightness: light ? Brightness.light : Brightness.dark)
         .textTheme
         .apply(
-          fontFamily: 'Inter',
+          fontFamily: uiFont,
           bodyColor: light ? const Color(0xff24233f) : Palette.text,
           displayColor: light ? const Color(0xff24233f) : Palette.text,
         ),
     cupertinoOverrideTheme: CupertinoThemeData(
       brightness: light ? Brightness.light : Brightness.dark,
-      primaryColor: light ? const Color(0xff6652b8) : Palette.lavender,
+      primaryColor: light ? const Color(0xff5c48b8) : Palette.lavender,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -307,30 +311,33 @@ class DreamSurface extends ConsumerWidget {
     final opaque =
         ref.watch(settingsProvider)['opaque'] == 'true' ||
         MediaQuery.highContrastOf(context);
+    final border = BorderRadius.circular(radius);
     Widget content = DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: border,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: light
               ? [
-                  Colors.white.withValues(alpha: .92),
-                  const Color(0xffe9e6f5).withValues(alpha: .94),
+                  Colors.white.withValues(alpha: opaque ? .96 : .82),
+                  const Color(0xffe9e6f5).withValues(alpha: opaque ? .96 : .72),
                 ]
               : [
-                  Palette.raised.withValues(alpha: opaque ? 1 : .82),
-                  Palette.surface.withValues(alpha: opaque ? 1 : .88),
+                  Colors.white.withValues(alpha: opaque ? .08 : .09),
+                  Palette.surface.withValues(alpha: opaque ? .96 : .68),
                 ],
         ),
         border: Border.all(
-          color: Palette.lavender.withValues(alpha: light ? .3 : .28),
+          color: light
+              ? const Color(0xff6652b8).withValues(alpha: opaque ? .35 : .14)
+              : Colors.white.withValues(alpha: opaque ? .22 : .16),
           width: .7,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: light ? .025 : .15),
-            blurRadius: 24,
+            color: Colors.black.withValues(alpha: light ? .03 : .18),
+            blurRadius: 22,
             offset: const Offset(0, 8),
           ),
         ],
@@ -339,9 +346,9 @@ class DreamSurface extends ConsumerWidget {
     );
     if (glass && !opaque) {
       content = ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: border,
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: content,
         ),
       );
@@ -530,26 +537,42 @@ class SectionTitle extends StatelessWidget {
   final String? action;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: Row(
-      children: [
-        Expanded(child: Text(title, style: display(21))),
-        if (action != null)
-          TextButton(
-            onPressed: onTap,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(action!),
-                const SizedBox(width: 4),
-                const Icon(CupertinoIcons.chevron_right, size: 14),
-              ],
-            ),
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    final linkColor = light ? const Color(0xff5c48b8) : Palette.lavender;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title, style: display(19, weight: FontWeight.w600)),
           ),
-      ],
-    ),
-  );
+          if (action != null)
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              minimumSize: const Size(44, 44),
+              onPressed: onTap,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    action!,
+                    style: TextStyle(
+                      fontFamily: uiFont,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: linkColor,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(CupertinoIcons.chevron_forward, size: 14, color: linkColor),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class DreamChip extends StatelessWidget {
@@ -565,40 +588,70 @@ class DreamChip extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? color;
   @override
-  Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    button: onTap != null,
-    child: CupertinoButton(
-      padding: EdgeInsets.zero,
-      minimumSize: Size(0, onTap == null ? 30 : 44),
-      onPressed: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: (color ?? Palette.lavender).withValues(
-            alpha: selected ? .18 : .04,
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    final tint = color ?? (light ? const Color(0xff5c48b8) : Palette.lavender);
+    final interactive = onTap != null;
+    return Semantics(
+      selected: selected,
+      button: interactive,
+      child: CupertinoButton(
+        padding: EdgeInsets.zero,
+        minimumSize: Size(0, interactive ? 44 : 30),
+        onPressed: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: EdgeInsets.symmetric(
+            horizontal: interactive ? 13 : 11,
+            vertical: interactive ? 9 : 6,
           ),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: (color ?? Palette.lavender).withValues(
-              alpha: selected ? .5 : .14,
+          decoration: BoxDecoration(
+            color: selected
+                ? tint.withValues(alpha: light ? .18 : .24)
+                : light
+                ? Colors.white.withValues(alpha: .72)
+                : Colors.white.withValues(alpha: .07),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected
+                  ? tint.withValues(alpha: .65)
+                  : light
+                  ? tint.withValues(alpha: .18)
+                  : Colors.white.withValues(alpha: .15),
+              width: selected ? 1.0 : .7,
             ),
-            width: .7,
           ),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 13,
-            height: 1.15,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: Theme.of(context).colorScheme.onSurface,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (interactive && selected) ...[
+                Icon(
+                  CupertinoIcons.checkmark_circle_fill,
+                  size: 15,
+                  color: tint,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: uiFont,
+                    fontSize: 13.5,
+                    height: 1.15,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class MoodOrb extends StatelessWidget {

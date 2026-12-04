@@ -352,17 +352,48 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
             ),
           ),
           const SizedBox(height: Rhythm.l),
-          CupertinoButton(
-            onPressed: () async {
-              final selected = await dreamDatePicker(
-                context,
-                initial: date,
-                en: en,
-                maximumDate: DateTime.now(),
-              );
-              if (selected != null) change(() => date = selected);
-            },
-            child: Text(formatDate(date, en), textAlign: TextAlign.center),
+          Center(
+            child: DreamGlassSurface(
+              radius: 20,
+              preset: DreamGlass.control,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              onTap: () async {
+                final selected = await dreamDatePicker(
+                  context,
+                  initial: date,
+                  en: en,
+                  maximumDate: DateTime.now(),
+                );
+                if (selected != null) change(() => date = selected);
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    CupertinoIcons.calendar,
+                    size: 16,
+                    color: InternalStyle.accent(context),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      formatDate(date, en),
+                      style: TextStyle(
+                        fontFamily: uiFont,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    CupertinoIcons.chevron_down,
+                    size: 13,
+                    color: InternalStyle.muted(context),
+                  ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: Rhythm.l),
           SectionTitle(tr(en, 'Как ты себя чувствовал?', 'How did it feel?')),
@@ -424,24 +455,32 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
               options: {for (final t in DreamType.values) t: t.label(en)},
               onChanged: (v) => change(() => type = v),
             ),
-            DreamSettingsRow(
-              icon: CupertinoIcons.repeat,
-              title: tr(en, 'Повторяющийся сон', 'Recurring dream'),
-              trailing: DreamGlassSwitch(
-                label: tr(en, 'Повторяющийся сон', 'Recurring dream'),
-                value: recurring,
-                onChanged: (v) => change(() => recurring = v),
-              ),
+            const SizedBox(height: Rhythm.section),
+            DreamSettingsSection(
+              children: [
+                DreamSettingsRow(
+                  icon: CupertinoIcons.repeat,
+                  iconColor: Palette.blue,
+                  title: tr(en, 'Повторяющийся сон', 'Recurring dream'),
+                  trailing: DreamGlassSwitch(
+                    label: tr(en, 'Повторяющийся сон', 'Recurring dream'),
+                    value: recurring,
+                    onChanged: (v) => change(() => recurring = v),
+                  ),
+                ),
+                DreamSettingsRow(
+                  icon: CupertinoIcons.heart,
+                  iconColor: const Color(0xffed9aaa),
+                  title: tr(en, 'В избранное', 'Favorite'),
+                  trailing: DreamGlassSwitch(
+                    label: tr(en, 'В избранное', 'Favorite'),
+                    value: favorite,
+                    onChanged: (v) => change(() => favorite = v),
+                  ),
+                ),
+              ],
             ),
-            DreamSettingsRow(
-              icon: CupertinoIcons.heart,
-              title: tr(en, 'В избранное', 'Favorite'),
-              trailing: DreamGlassSwitch(
-                label: tr(en, 'В избранное', 'Favorite'),
-                value: favorite,
-                onChanged: (v) => change(() => favorite = v),
-              ),
-            ),
+            const SizedBox(height: Rhythm.section),
             _intensity(
               tr(en, 'Осознанность', 'Lucidity'),
               lucidity,
@@ -532,11 +571,19 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
                       ),
                     ),
                   ),
-                  IconButton(
-                    onPressed: () =>
-                        addElement(entityControllers[kind]!.text, kind),
-                    icon: const Icon(CupertinoIcons.add_circled),
-                    tooltip: tr(en, 'Добавить', 'Add'),
+                  Tooltip(
+                    message: tr(en, 'Добавить', 'Add'),
+                    child: CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(44, 44),
+                      onPressed: () =>
+                          addElement(entityControllers[kind]!.text, kind),
+                      child: Icon(
+                        CupertinoIcons.add_circled_solid,
+                        size: 26,
+                        color: InternalStyle.accent(context),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -666,10 +713,18 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
           Expanded(child: Text(label)),
           Text(value == null ? tr(en, 'Не указано', 'Not set') : '$value%'),
           if (value != null)
-            IconButton(
-              onPressed: () => onChanged(null),
-              icon: const Icon(CupertinoIcons.xmark, size: 14),
-              tooltip: tr(en, 'Сбросить', 'Reset'),
+            Tooltip(
+              message: tr(en, 'Сбросить', 'Reset'),
+              child: CupertinoButton(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(36, 36),
+                onPressed: () => onChanged(null),
+                child: Icon(
+                  CupertinoIcons.xmark_circle_fill,
+                  size: 17,
+                  color: InternalStyle.muted(context),
+                ),
+              ),
             ),
         ],
       ),

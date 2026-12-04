@@ -19,6 +19,7 @@ class NativeGlassControl extends ConsumerStatefulWidget {
     required this.sizingChild,
     this.onChanged,
     this.interactive = true,
+    this.bleed,
   });
 
   final String kind;
@@ -27,6 +28,10 @@ class NativeGlassControl extends ConsumerStatefulWidget {
   final ValueChanged<Object?>? onChanged;
   final bool interactive;
 
+  /// Extra transparent canvas around the control so iOS 26 Liquid Glass
+  /// press-and-drag stretching expands naturally without hitting a clip box.
+  final double? bleed;
+
   @override
   ConsumerState<NativeGlassControl> createState() => _NativeGlassControlState();
 }
@@ -34,9 +39,12 @@ class NativeGlassControl extends ConsumerStatefulWidget {
 class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
   MethodChannel? channel;
 
+  double get _effectiveBleed => widget.bleed ?? (widget.interactive ? 18.0 : 0.0);
+
   Map<String, Object> configuration(BuildContext context) => {
     ...widget.properties,
     'kind': widget.kind,
+    'bleed': _effectiveBleed,
     'dark': Theme.of(context).brightness == Brightness.dark,
     'opaque':
         ref.read(settingsProvider)['opaque'] == 'true' ||
@@ -57,6 +65,7 @@ class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
   Widget build(BuildContext context) {
     ref.watch(settingsProvider);
     final config = configuration(context);
+    final bleed = _effectiveBleed;
     // Send after build, including inherited theme, locale and accessibility changes.
     final currentChannel = channel;
     if (currentChannel != null) {
@@ -106,13 +115,20 @@ class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
     }
     return Stack(
       fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
       children: [
         ExcludeSemantics(
           child: IgnorePointer(
             child: Opacity(opacity: 0, child: widget.sizingChild),
           ),
         ),
-        Positioned.fill(child: platform),
+        Positioned(
+          left: -bleed,
+          right: -bleed,
+          top: -bleed,
+          bottom: -bleed,
+          child: platform,
+        ),
       ],
     );
   }
@@ -122,6 +138,7 @@ String? nativeSymbol(IconData? icon) => {
   CupertinoIcons.back: 'chevron.left',
   CupertinoIcons.chevron_left: 'chevron.left',
   CupertinoIcons.chevron_right: 'chevron.right',
+  CupertinoIcons.chevron_forward: 'chevron.right',
   CupertinoIcons.heart: 'heart',
   CupertinoIcons.heart_fill: 'heart.fill',
   CupertinoIcons.pencil: 'pencil',
@@ -129,6 +146,7 @@ String? nativeSymbol(IconData? icon) => {
   CupertinoIcons.ellipsis: 'ellipsis',
   CupertinoIcons.calendar: 'calendar',
   CupertinoIcons.add: 'plus',
+  CupertinoIcons.plus_circle_fill: 'plus.circle.fill',
   CupertinoIcons.gear: 'gearshape',
   CupertinoIcons.line_horizontal_3: 'line.3.horizontal',
   CupertinoIcons.arrow_up_left_arrow_down_right:
@@ -138,6 +156,9 @@ String? nativeSymbol(IconData? icon) => {
   CupertinoIcons.slider_horizontal_3: 'slider.horizontal.3',
   CupertinoIcons.sparkles: 'sparkles',
   CupertinoIcons.moon_fill: 'moon.fill',
+  CupertinoIcons.waveform: 'waveform',
+  CupertinoIcons.checkmark_circle_fill: 'checkmark.circle.fill',
+  CupertinoIcons.checkmark: 'checkmark',
 }[icon];
 
 class NativeGlassButton extends StatelessWidget {
@@ -151,11 +172,12 @@ class NativeGlassButton extends StatelessWidget {
     this.busy = false,
     this.showIconLabel = false,
     this.glass = true,
+    this.large = false,
   });
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
-  final bool prominent, selected, busy, showIconLabel, glass;
+  final bool prominent, selected, busy, showIconLabel, glass, large;
 
   @override
   Widget build(BuildContext context) => NativeGlassControl(
@@ -169,22 +191,38 @@ class NativeGlassButton extends StatelessWidget {
       'busy': busy,
       'showIconLabel': showIconLabel,
       'glass': glass,
+      'large': large,
     },
     onChanged: (_) => onPressed?.call(),
     sizingChild: ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      constraints: BoxConstraints(
+        minWidth: 44,
+        minHeight: large ? 56 : 44,
+      ),
       child: nativeSymbol(icon) == null || showIconLabel
           ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: large
+                  ? const EdgeInsets.symmetric(horizontal: 22, vertical: 15)
+                  : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  if (selected || showIconLabel) ...[
-                    Icon(icon ?? CupertinoIcons.check_mark, size: 18),
+                  if (showIconLabel && icon != null) ...[
+                    Icon(icon, size: large ? 20 : 18),
+                    SizedBox(width: large ? 10 : 8),
+                  ] else if (selected) ...[
+                    const Icon(CupertinoIcons.check_mark, size: 18),
                     const SizedBox(width: 8),
                   ],
                   Flexible(
-                    child: Text(label, style: const TextStyle(fontSize: 14)),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: large ? 16 : 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -196,9 +234,15 @@ class NativeGlassButton extends StatelessWidget {
 
 /// A native material behind Flutter content, reserved for floating panels.
 class NativeGlassBackdrop extends StatelessWidget {
-  const NativeGlassBackdrop({super.key, required this.child, this.radius = 24});
+  const NativeGlassBackdrop({
+    super.key,
+    required this.child,
+    this.radius = 24,
+    this.clear = false,
+  });
   final Widget child;
   final double radius;
+  final bool clear;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -206,7 +250,8 @@ class NativeGlassBackdrop extends StatelessWidget {
       Positioned.fill(
         child: NativeGlassControl(
           kind: 'surface',
-          properties: {'radius': radius},
+          bleed: 0,
+          properties: {'radius': radius, 'clear': clear},
           interactive: false,
           sizingChild: const SizedBox.expand(),
         ),

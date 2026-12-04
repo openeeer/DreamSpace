@@ -537,10 +537,20 @@ final class DreamGlassFactory: NSObject, FlutterPlatformViewFactory {
   }
 }
 
+/// Transparent padding around native Liquid Glass controls so iOS 26's
+/// elastic press-and-drag stretch can expand beyond the Flutter layout box
+/// without hitting a square clip, while hit-testing stays inside the control.
+final class DreamGlassRootView: UIView {
+  var hitInset: CGFloat = 0
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    bounds.insetBy(dx: hitInset, dy: hitInset).contains(point)
+  }
+}
+
 /// System controls get iOS 26's glass interactions automatically. Older iOS uses
 /// the corresponding native controls and system material, with no shader imitation.
 final class DreamNativeGlass: NSObject, FlutterPlatformView {
-  private let root: UIView
+  private let root: DreamGlassRootView
   private let channel: FlutterMethodChannel
   private let kind: String
   private let button = UIButton(type: .system)
@@ -551,31 +561,38 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
   private var configuration: [String: Any] = [:]
   private var segmentLabels: [String] = []
   private var lastMaterial: String?
-  private let accent = UIColor(red: 0.40, green: 0.32, blue: 0.72, alpha: 1)
+  private let accent = UIColor(red: 0.44, green: 0.34, blue: 0.80, alpha: 1)
+  private let heroAccent = UIColor(red: 0.50, green: 0.37, blue: 0.90, alpha: 1)
 
   init(frame: CGRect, id: Int64, messenger: FlutterBinaryMessenger,
        configuration: [String: Any]) {
-    root = UIView(frame: frame)
+    root = DreamGlassRootView(frame: frame)
     kind = configuration["kind"] as? String ?? "surface"
+    let bleed = CGFloat((configuration["bleed"] as? NSNumber)?.doubleValue ?? 0)
     channel = FlutterMethodChannel(name: "dreamspace/native-glass/\(id)",
                                    binaryMessenger: messenger)
     super.init()
     root.backgroundColor = .clear
-    root.clipsToBounds = true
+    root.clipsToBounds = false
+    root.hitInset = bleed
     let content: UIView
     switch kind {
     case "button":
       content = button
+      button.clipsToBounds = false
       button.addTarget(self, action: #selector(buttonTapped), for: .touchUpInside)
     case "switch":
       content = toggle
+      toggle.clipsToBounds = false
       toggle.onTintColor = accent
       toggle.addTarget(self, action: #selector(toggleChanged), for: .valueChanged)
     case "segments":
       content = segments
+      segments.clipsToBounds = false
       segments.addTarget(self, action: #selector(segmentChanged), for: .valueChanged)
     case "slider":
       content = slider
+      slider.clipsToBounds = false
       slider.minimumTrackTintColor = accent
       slider.addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
     default:
@@ -592,10 +609,10 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
       ])
     } else {
       NSLayoutConstraint.activate([
-        content.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-        content.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-        content.topAnchor.constraint(equalTo: root.topAnchor),
-        content.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+        content.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: bleed),
+        content.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -bleed),
+        content.topAnchor.constraint(equalTo: root.topAnchor, constant: bleed),
+        content.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -bleed)
       ])
     }
     channel.setMethodCallHandler { [weak self] call, result in
@@ -617,7 +634,10 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
 
   private func update(_ config: [String: Any]) {
     configuration = config
-    root.overrideUserInterfaceStyle = (config["dark"] as? Bool ?? true) ? .dark : .light
+    let dark = config["dark"] as? Bool ?? true
+    root.overrideUserInterfaceStyle = dark ? .dark : .light
+    let bleed = CGFloat((config["bleed"] as? NSNumber)?.doubleValue ?? 0)
+    root.hitInset = bleed
     let opaque = (config["opaque"] as? Bool ?? false)
       || UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
     let reduced = (config["reducedMotion"] as? Bool ?? false) || UIAccessibility.isReduceMotionEnabled
@@ -628,6 +648,7 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
     case "button":
       let prominent = config["prominent"] as? Bool ?? false
       let selected = config["selected"] as? Bool ?? false
+      let large = config["large"] as? Bool ?? false
       if #available(iOS 15.0, *) {
         var appearance: UIButton.Configuration
         if !(config["glass"] as? Bool ?? true) {
@@ -638,29 +659,45 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
           appearance = prominent ? .filled() : .gray()
         }
         appearance.cornerStyle = .capsule
-        appearance.baseForegroundColor = prominent ? .white : .label
-        if prominent { appearance.baseBackgroundColor = accent }
+        if prominent {
+          appearance.baseForegroundColor = .white
+          appearance.baseBackgroundColor = large ? heroAccent : accent
+        } else if selected {
+          appearance.baseForegroundColor = dark
+            ? UIColor(red: 0.78, green: 0.70, blue: 1.0, alpha: 1)
+            : accent
+        } else {
+          appearance.baseForegroundColor = .label
+        }
         let symbol = config["symbol"] as? String
-        appearance.image = symbol.flatMap { UIImage(systemName: $0) }
+        appearance.image = symbol.flatMap { UIImage(systemName: ) }
           ?? (selected ? UIImage(systemName: "checkmark") : nil)
-        appearance.imagePadding = 8
-        appearance.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 19 * min(scale, 1.5), weight: .medium)
+        appearance.imagePadding = large ? 10 : 8
+        appearance.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
+          pointSize: (large ? 20 : 18) * min(scale, 1.5),
+          weight: large ? .semibold : .medium
+        )
         appearance.title = symbol == nil || (config["showIconLabel"] as? Bool ?? false) ? label : nil
         appearance.showsActivityIndicator = config["busy"] as? Bool ?? false
         appearance.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
           var outgoing = incoming
-          outgoing.font = UIFont.systemFont(ofSize: 14 * scale, weight: .semibold)
+          outgoing.font = UIFont.systemFont(
+            ofSize: (large ? 16 : 14.5) * scale,
+            weight: .semibold
+          )
           return outgoing
         }
-        appearance.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        appearance.contentInsets = large
+          ? NSDirectionalEdgeInsets(top: 15, leading: 22, bottom: 15, trailing: 22)
+          : NSDirectionalEdgeInsets(top: 8, leading: 13, bottom: 8, trailing: 13)
         button.configuration = appearance
       } else {
         if let symbol = config["symbol"] as? String {
           button.setImage(UIImage(systemName: symbol), for: .normal)
           button.setTitle(nil, for: .normal)
         } else { button.setTitle(label, for: .normal) }
-        button.backgroundColor = prominent ? accent : .secondarySystemBackground
-        button.layer.cornerRadius = 24
+        button.backgroundColor = prominent ? (large ? heroAccent : accent) : .secondarySystemBackground
+        button.layer.cornerRadius = large ? 28 : 24
       }
       button.isEnabled = enabled
       button.isSelected = selected
@@ -681,7 +718,7 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
       }
       segments.selectedSegmentIndex = config["index"] as? Int ?? 0
       segments.isEnabled = enabled
-      segments.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 14 * scale, weight: .medium)], for: .normal)
+      segments.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 13.5 * scale, weight: .medium)], for: .normal)
     case "slider":
       slider.minimumValue = 0
       slider.maximumValue = 100
@@ -690,19 +727,21 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
       slider.accessibilityLabel = label
     default:
       let radius = CGFloat((config["radius"] as? NSNumber)?.doubleValue ?? 24)
+      let clear = config["clear"] as? Bool ?? false
       if #available(iOS 26.0, *) {
         effect.cornerConfiguration = .corners(radius: .fixed(Double(radius)))
+        effect.clipsToBounds = false
       } else {
         effect.layer.cornerRadius = radius
         effect.layer.cornerCurve = .continuous
         effect.clipsToBounds = true
       }
-      let material = "\(opaque)-\(reduced)"
+      let material = "\(opaque)-\(reduced)-\(clear)"
       if lastMaterial != material {
         effect.backgroundColor = opaque ? .secondarySystemBackground : .clear
         if opaque { effect.effect = nil }
         else if #available(iOS 26.0, *) {
-          let glass = UIGlassEffect(style: .regular)
+          let glass = UIGlassEffect(style: clear ? .clear : .regular)
           glass.isInteractive = false
           effect.effect = glass
         } else { effect.effect = UIBlurEffect(style: .systemMaterial) }

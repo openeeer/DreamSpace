@@ -428,10 +428,11 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 SliverToBoxAdapter(
                   child: SizedBox(
                     height: math.max(
-                      48,
-                      MediaQuery.textScalerOf(context).scale(14) + 28,
+                      52,
+                      MediaQuery.textScalerOf(context).scale(14) + 32,
                     ),
                     child: ListView.separated(
+                      clipBehavior: Clip.none,
                       scrollDirection: Axis.horizontal,
                       physics: const BouncingScrollPhysics(),
                       padding: const EdgeInsets.symmetric(
@@ -460,8 +461,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           onPressed: () => setState(() => mood = null),
                           child: Text(
                             '${Mood.values.where((m) => m.name == mood).firstOrNull?.label(en) ?? mood} ×',
-                            style: const TextStyle(
-                              fontFamily: 'Inter',
+                            style: TextStyle(
+                              fontFamily: uiFont,
                               fontSize: 12,
                             ),
                           ),
@@ -510,8 +511,9 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                               Text(
                                 journalCount(entry.value.length, en),
                                 style: TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 11,
+                                  fontFamily: uiFont,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
                                   color: Theme.of(
                                     context,
                                   ).colorScheme.onSurfaceVariant,
