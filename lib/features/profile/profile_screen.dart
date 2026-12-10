@@ -156,24 +156,12 @@ class ProfileScreen extends ConsumerWidget {
               ],
             ),
             if (!light)
-              Positioned(
+              const Positioned(
                 left: -30,
                 right: -30,
                 bottom: -20,
-                height: 110,
-                child: IgnorePointer(
-                  child: ExcludeSemantics(
-                    child: Opacity(
-                      opacity: .43,
-                      child: Image.asset(
-                        'assets/backgrounds/nebula_foreground.webp',
-                        fit: BoxFit.cover,
-                        cacheWidth: 1000,
-                        gaplessPlayback: true,
-                      ),
-                    ),
-                  ),
-                ),
+                height: 145,
+                child: BottomNebulaGlow(opacity: .43),
               ),
           ],
         ),

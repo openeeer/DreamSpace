@@ -28,12 +28,14 @@ import CoreHaptics
   }
 }
 
-/// A quiet, audio-free tactile envelope synchronized with the crescent fill.
-/// Flutter starts this once; no per-frame messages or repeating vibration timers.
+/// Expressive, audio-free Core Haptics choreography synchronized with the launch
+/// timeline. Uses two independent players (continuous wave + full-strength accents)
+/// so the wave's dynamic intensity curve never attenuates or mutes transient hits.
 final class DreamLaunchHaptics: NSObject {
   private let channel: FlutterMethodChannel
   private var engine: CHHapticEngine?
-  private var player: CHHapticPatternPlayer?
+  private var swellPlayer: CHHapticPatternPlayer?
+  private var accentPlayer: CHHapticPatternPlayer?
 
   init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "dreamspace/launch-haptics", binaryMessenger: messenger)
@@ -57,14 +59,18 @@ final class DreamLaunchHaptics: NSObject {
 
   private func prepare() -> Bool {
     guard CHHapticEngine.capabilitiesForHardware().supportsHaptics,
-          UIApplication.shared.applicationState == .active else { return false }
+          UIApplication.shared.applicationState != .background else { return false }
     do {
       if engine == nil {
         let next = try CHHapticEngine()
         next.playsHapticsOnly = true
         next.isAutoShutdownEnabled = true
         next.resetHandler = { [weak self] in
-          DispatchQueue.main.async { self?.player = nil; self?.engine = nil }
+          DispatchQueue.main.async {
+            self?.swellPlayer = nil
+            self?.accentPlayer = nil
+            self?.engine = nil
+          }
         }
         engine = next
       }
@@ -73,79 +79,103 @@ final class DreamLaunchHaptics: NSObject {
     } catch { stop(); return false }
   }
 
-  /// Active, expressive lunar choreography synchronized with the crescent fill
-  /// and orbit comet: an ignition tick, rhythmic milestone pulses over a real
-  /// rising continuous swell, and a crisp double-beat climax as the crescent
-  /// completes and the luminous ripple expands.
+  /// Two-layer Taptic Engine choreography synchronized with the crescent fill,
+  /// twin comets, meteors, and climax shockwave.
   private func play(duration requested: Double, reduced: Bool) {
-    guard requested.isFinite, engine != nil,
-          UIApplication.shared.applicationState == .active else { return }
+    guard requested.isFinite,
+          UIApplication.shared.applicationState != .background else { return }
+    if engine == nil, !prepare() { return }
     let duration = min(2.2, max(1, requested))
-    func tap(_ time: Double, _ intensity: Float, sharpness: Float = 0.35) -> CHHapticEvent {
+    func tap(_ time: Double, _ intensity: Float, sharpness: Float = 0.50) -> CHHapticEvent {
       CHHapticEvent(eventType: .hapticTransient, parameters: [
         CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
         CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness)
       ], relativeTime: time)
     }
-    var events: [CHHapticEvent] = []
-    var curves: [CHHapticParameterCurve] = []
-    if !reduced {
-      // Rhythmic transient accents synced to orbit ignition, wave crests,
-      // crescent completion (0.82), horn star gleam (0.88), and reveal (0.96).
-      events = [
-        tap(duration * 0.04, 0.52, sharpness: 0.45),
-        tap(duration * 0.10, 0.58, sharpness: 0.32),
-        tap(duration * 0.28, 0.50, sharpness: 0.38),
-        tap(duration * 0.46, 0.68, sharpness: 0.44),
-        tap(duration * 0.54, 0.42, sharpness: 0.30),
-        tap(duration * 0.68, 0.78, sharpness: 0.52),
-        tap(duration * 0.82, 0.98, sharpness: 0.68),
-        tap(duration * 0.88, 0.54, sharpness: 0.75),
-        tap(duration * 0.96, 0.36, sharpness: 0.28)
-      ]
-      // Continuous rising swell underneath the liquid fill. Base intensity must
-      // be non-zero because hapticIntensityControl multiplies the event value.
-      let swellStart = duration * 0.09
-      let swellSpan = duration * 0.72
-      events.append(CHHapticEvent(eventType: .hapticContinuous, parameters: [
-        CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.85),
-        CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.32)
-      ], relativeTime: swellStart, duration: swellSpan))
-      curves = [
-        CHHapticParameterCurve(parameterID: .hapticIntensityControl, controlPoints: [
-          .init(relativeTime: 0, value: 0.18),
-          .init(relativeTime: swellSpan * 0.20, value: 0.55),
-          .init(relativeTime: swellSpan * 0.38, value: 0.42),
-          .init(relativeTime: swellSpan * 0.58, value: 0.74),
-          .init(relativeTime: swellSpan * 0.74, value: 0.62),
-          .init(relativeTime: swellSpan * 0.90, value: 0.95),
-          .init(relativeTime: swellSpan, value: 0.0)
-        ], relativeTime: swellStart),
-        CHHapticParameterCurve(parameterID: .hapticSharpnessControl, controlPoints: [
-          .init(relativeTime: 0, value: -0.10),
-          .init(relativeTime: swellSpan * 0.50, value: 0.15),
-          .init(relativeTime: swellSpan * 0.92, value: 0.42),
-          .init(relativeTime: swellSpan, value: 0.0)
-        ], relativeTime: swellStart)
-      ]
-    } else {
-      // Reduce Motion keeps crisp milestones without the continuous wave.
-      events = [
-        tap(duration * 0.10, 0.38, sharpness: 0.34),
-        tap(duration * 0.50, 0.48, sharpness: 0.40),
-        tap(duration * 0.82, 0.65, sharpness: 0.48)
-      ]
-    }
+
     do {
-      let pattern = try CHHapticPattern(events: events, parameterCurves: curves)
-      player = try engine?.makePlayer(with: pattern)
-      try player?.start(atTime: CHHapticTimeImmediate)
+      try engine?.start()
+      try? swellPlayer?.stop(atTime: CHHapticTimeImmediate)
+      try? accentPlayer?.stop(atTime: CHHapticTimeImmediate)
+      swellPlayer = nil
+      accentPlayer = nil
+
+      if !reduced {
+        // Layer 1: Continuous rising liquid moonlight wave (0.06..0.79) on its
+        // own player so its intensity curve never damps the transient pulses.
+        let swellStart = duration * 0.06
+        let swellSpan = duration * 0.73
+        let swellEvents = [
+          CHHapticEvent(eventType: .hapticContinuous, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: 1.0),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.38)
+          ], relativeTime: swellStart, duration: swellSpan)
+        ]
+        let swellCurves = [
+          CHHapticParameterCurve(parameterID: .hapticIntensityControl, controlPoints: [
+            .init(relativeTime: 0, value: 0.30),
+            .init(relativeTime: swellSpan * 0.18, value: 0.68),
+            .init(relativeTime: swellSpan * 0.36, value: 0.52),
+            .init(relativeTime: swellSpan * 0.56, value: 0.84),
+            .init(relativeTime: swellSpan * 0.74, value: 0.72),
+            .init(relativeTime: swellSpan * 0.92, value: 1.0),
+            .init(relativeTime: swellSpan, value: 0.0)
+          ], relativeTime: swellStart),
+          CHHapticParameterCurve(parameterID: .hapticSharpnessControl, controlPoints: [
+            .init(relativeTime: 0, value: -0.05),
+            .init(relativeTime: swellSpan * 0.45, value: 0.18),
+            .init(relativeTime: swellSpan * 0.78, value: 0.35),
+            .init(relativeTime: swellSpan * 0.94, value: 0.55),
+            .init(relativeTime: swellSpan, value: 0.0)
+          ], relativeTime: swellStart)
+        ]
+        let swellPattern = try CHHapticPattern(events: swellEvents, parameterCurves: swellCurves)
+        swellPlayer = try engine?.makePlayer(with: swellPattern)
+        try swellPlayer?.start(atTime: CHHapticTimeImmediate)
+
+        // Layer 2: Unattenuated full-power rhythmic pulses + resonant climax
+        // burst synced to orbit ignition, meteors, crescent completion (0.82),
+        // horn star flash (0.89), and portal reveal (0.96).
+        let accentEvents: [CHHapticEvent] = [
+          tap(duration * 0.03, 0.72, sharpness: 0.58),
+          tap(duration * 0.11, 0.78, sharpness: 0.44),
+          tap(duration * 0.24, 0.68, sharpness: 0.62),
+          tap(duration * 0.38, 0.76, sharpness: 0.52),
+          tap(duration * 0.50, 0.88, sharpness: 0.64),
+          tap(duration * 0.57, 0.60, sharpness: 0.45),
+          tap(duration * 0.68, 0.92, sharpness: 0.72),
+          tap(duration * 0.76, 0.84, sharpness: 0.78),
+          CHHapticEvent(eventType: .hapticContinuous, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.95),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.70)
+          ], relativeTime: duration * 0.81, duration: min(0.14, duration * 0.08)),
+          tap(duration * 0.82, 1.0, sharpness: 0.88),
+          tap(duration * 0.89, 0.76, sharpness: 0.92),
+          tap(duration * 0.96, 0.62, sharpness: 0.48)
+        ]
+        let accentPattern = try CHHapticPattern(events: accentEvents, parameterCurves: [])
+        accentPlayer = try engine?.makePlayer(with: accentPattern)
+        try accentPlayer?.start(atTime: CHHapticTimeImmediate)
+      } else {
+        // Reduce Motion keeps crisp milestones without the continuous wave.
+        let reducedEvents: [CHHapticEvent] = [
+          tap(duration * 0.08, 0.55, sharpness: 0.45),
+          tap(duration * 0.48, 0.70, sharpness: 0.54),
+          tap(duration * 0.82, 0.92, sharpness: 0.65),
+          tap(duration * 0.95, 0.50, sharpness: 0.42)
+        ]
+        let pattern = try CHHapticPattern(events: reducedEvents, parameterCurves: [])
+        accentPlayer = try engine?.makePlayer(with: pattern)
+        try accentPlayer?.start(atTime: CHHapticTimeImmediate)
+      }
     } catch { stop() }
   }
 
   private func stop() {
-    try? player?.stop(atTime: CHHapticTimeImmediate)
-    player = nil
+    try? swellPlayer?.stop(atTime: CHHapticTimeImmediate)
+    try? accentPlayer?.stop(atTime: CHHapticTimeImmediate)
+    swellPlayer = nil
+    accentPlayer = nil
     engine?.stop(completionHandler: nil)
     engine = nil
   }
@@ -156,7 +186,6 @@ final class DreamLaunchHaptics: NSObject {
     channel.setMethodCallHandler(nil)
   }
 }
-
 /// System modal presentation keeps menus, alerts and pickers in UIKit's material
 /// hierarchy instead of drawing a Cupertino-shaped Flutter overlay.
 final class DreamPresentations {
@@ -649,6 +678,8 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
       let prominent = config["prominent"] as? Bool ?? false
       let selected = config["selected"] as? Bool ?? false
       let large = config["large"] as? Bool ?? false
+      let compact = config["compact"] as? Bool ?? false
+      let showCheckmark = config["showCheckmark"] as? Bool ?? true
       if #available(iOS 15.0, *) {
         var appearance: UIButton.Configuration
         if !(config["glass"] as? Bool ?? true) {
@@ -671,24 +702,31 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
         }
         let symbol = config["symbol"] as? String
         appearance.image = symbol.flatMap { UIImage(systemName: $0) }
-          ?? (selected ? UIImage(systemName: "checkmark") : nil)
+          ?? (selected && showCheckmark ? UIImage(systemName: "checkmark") : nil)
         appearance.imagePadding = large ? 10 : 8
         appearance.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
           pointSize: (large ? 20 : 18) * min(scale, 1.5),
           weight: large ? .semibold : .medium
         )
         appearance.title = symbol == nil || (config["showIconLabel"] as? Bool ?? false) ? label : nil
+        if compact {
+          appearance.titleLineBreakMode = .byTruncatingTail
+        }
         appearance.showsActivityIndicator = config["busy"] as? Bool ?? false
         appearance.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
           var outgoing = incoming
+          let baseSize: CGFloat = large ? 16 : (compact ? 13 : 14.5)
+          let effectiveScale = compact ? min(scale, 1.4) : scale
           outgoing.font = UIFont.systemFont(
-            ofSize: (large ? 16 : 14.5) * scale,
-            weight: .semibold
+            ofSize: baseSize * effectiveScale,
+            weight: compact && !selected ? .medium : .semibold
           )
           return outgoing
         }
         appearance.contentInsets = large
           ? NSDirectionalEdgeInsets(top: 15, leading: 22, bottom: 15, trailing: 22)
+          : compact
+          ? NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
           : NSDirectionalEdgeInsets(top: 8, leading: 13, bottom: 8, trailing: 13)
         button.configuration = appearance
       } else {

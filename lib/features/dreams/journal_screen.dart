@@ -1,10 +1,10 @@
-import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../core/asset_precache.dart';
 import '../../core/design.dart';
 import '../../core/native_glass.dart';
 import '../../core/native_presentations.dart';
@@ -256,7 +256,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           child: Image.asset(
                             'assets/backgrounds/nebula_foreground.webp',
                             fit: BoxFit.cover,
-                            cacheWidth: 500,
+                            cacheWidth: DreamImageCache.nebulaWidth,
+                            gaplessPlayback: true,
                           ),
                         ),
                       ],
@@ -425,26 +426,45 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                     ],
                   ),
                 ),
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: math.max(
-                      52,
-                      MediaQuery.textScalerOf(context).scale(14) + 32,
-                    ),
-                    child: ListView.separated(
-                      clipBehavior: Clip.none,
-                      scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: Rhythm.gutter,
-                      ),
-                      itemCount: 5,
-                      separatorBuilder: (_, i) => const SizedBox(width: Rhythm.s),
-                      itemBuilder: (_, i) => JournalFilter(
-                        label: labels(en)[i],
-                        selected: filter == i,
-                        onTap: () => setState(() => filter = i),
-                      ),
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Rhythm.gutter,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final titles = labels(en);
+                        Widget row(List<int> indices) => Row(
+                          children: [
+                            for (var j = 0; j < indices.length; j++) ...[
+                              if (j > 0) const SizedBox(width: 8),
+                              Expanded(
+                                flex: titles[indices[j]].length + 3,
+                                child: JournalFilter(
+                                  label: titles[indices[j]],
+                                  selected: filter == indices[j],
+                                  expand: true,
+                                  onTap: () =>
+                                      setState(() => filter = indices[j]),
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+                        final wide =
+                            constraints.maxWidth >= 560 &&
+                            MediaQuery.textScalerOf(context).scale(13) <= 16;
+                        if (wide) {
+                          return row(const [0, 1, 2, 3, 4]);
+                        }
+                        return Column(
+                          children: [
+                            row(const [0, 1, 2]),
+                            const SizedBox(height: 8),
+                            row(const [3, 4]),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -558,23 +578,12 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               ],
             ),
             if (!light)
-              Positioned(
+              const Positioned(
                 left: -35,
                 right: -35,
-                bottom: -25,
-                height: 110,
-                child: IgnorePointer(
-                  child: ExcludeSemantics(
-                    child: Opacity(
-                      opacity: .38,
-                      child: Image.asset(
-                        'assets/backgrounds/nebula_foreground.webp',
-                        fit: BoxFit.cover,
-                        cacheWidth: 1000,
-                      ),
-                    ),
-                  ),
-                ),
+                bottom: -24,
+                height: 145,
+                child: BottomNebulaGlow(opacity: .38),
               ),
           ],
         ),

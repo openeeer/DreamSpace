@@ -24,23 +24,34 @@ class DetailScreen extends ConsumerWidget {
           ],
         );
       }
+      final topInset = MediaQuery.paddingOf(context).top;
+      final heroHeight =
+          topInset + (MediaQuery.sizeOf(context).shortestSide < 400 ? 255 : 295);
       return DreamInternalPage(
         title: tr(en, 'Сон', 'Dream'),
         compact: true,
+        extendHeroBehindHeader: true,
         hero: SizedBox(
-          height: MediaQuery.sizeOf(context).shortestSide < 400 ? 200 : 230,
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (r) => const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.white, Colors.white, Colors.transparent],
-              stops: [0, .65, 1],
-            ).createShader(r),
-            child: Semantics(
-              label: tr(en, 'Обложка сна', 'Dream artwork'),
-              image: true,
-              child: DreamArtwork(dream.artwork, radius: 0),
+          height: heroHeight,
+          child: RepaintBoundary(
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.white,
+                  Colors.white,
+                  Color(0x88ffffff),
+                  Colors.transparent,
+                ],
+                stops: [0.0, 0.56, 0.82, 1.0],
+              ).createShader(r),
+              child: Semantics(
+                label: tr(en, 'Обложка сна', 'Dream artwork'),
+                image: true,
+                child: DreamArtwork(dream.artwork, radius: 0),
+              ),
             ),
           ),
         ),

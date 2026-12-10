@@ -450,44 +450,70 @@ class _MapScreenState extends ConsumerState<MapScreen>
                   ),
                 ),
                 const SizedBox(height: 8),
-                SizedBox(
-                  height: math.max(
-                    52,
-                    MediaQuery.textScalerOf(context).scale(14) + 32,
-                  ),
-                  child: ListView(
-                    clipBehavior: Clip.none,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    children: [
-                      for (final kind in ElementKind.values)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: JournalFilter(
-                            label: switch (kind) {
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final chips = [
+                        for (final kind in ElementKind.values)
+                          (
+                            switch (kind) {
                               ElementKind.symbol => tr(
                                 en,
                                 'Символы',
                                 'Symbols',
                               ),
-                              ElementKind.character => tr(en, 'Люди', 'People'),
+                              ElementKind.character => tr(
+                                en,
+                                'Люди',
+                                'People',
+                              ),
                               ElementKind.place => tr(en, 'Места', 'Places'),
                             },
-                            selected: kinds.contains(kind),
-                            onTap: () => setState(
+                            kinds.contains(kind),
+                            () => setState(
                               () => kinds.contains(kind)
                                   ? kinds.remove(kind)
                                   : kinds.add(kind),
                             ),
                           ),
+                        (
+                          tr(en, 'Эмоции', 'Mood'),
+                          emotions,
+                          () => setState(() => emotions = !emotions),
                         ),
-                      JournalFilter(
-                        label: tr(en, 'Эмоции', 'Mood'),
-                        selected: emotions,
-                        onTap: () => setState(() => emotions = !emotions),
-                      ),
-                    ],
+                      ];
+                      Widget row(List<(String, bool, VoidCallback)> items) =>
+                          Row(
+                            children: [
+                              for (var i = 0; i < items.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 8),
+                                Expanded(
+                                  flex: items[i].$1.length + 3,
+                                  child: JournalFilter(
+                                    label: items[i].$1,
+                                    selected: items[i].$2,
+                                    expand: true,
+                                    onTap: items[i].$3,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          );
+                      final largeText =
+                          MediaQuery.textScalerOf(context).scale(13) > 18 ||
+                          constraints.maxWidth < 310;
+                      if (largeText) {
+                        return Column(
+                          children: [
+                            row(chips.sublist(0, 2)),
+                            const SizedBox(height: 8),
+                            row(chips.sublist(2)),
+                          ],
+                        );
+                      }
+                      return row(chips);
+                    },
                   ),
                 ),
                 if (query.isNotEmpty)
@@ -868,24 +894,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 ),
               ],
             ),
-            Positioned(
-              left: -30,
-              right: -30,
-              bottom: -30,
-              height: 115,
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: Opacity(
-                    opacity: .4,
-                    child: Image.asset(
-                      'assets/backgrounds/nebula_foreground.webp',
-                      fit: BoxFit.cover,
-                      cacheWidth: 1000,
-                    ),
-                  ),
-                ),
+            if (Theme.of(context).brightness != Brightness.light)
+              const Positioned(
+                left: -30,
+                right: -30,
+                bottom: -26,
+                height: 150,
+                child: BottomNebulaGlow(opacity: .4),
               ),
-            ),
             if (MediaQuery.viewInsetsOf(context).bottom == 0)
               Positioned(
                 left: 22,

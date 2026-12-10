@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../data/providers.dart';
 import '../models/dream.dart';
+import 'asset_precache.dart';
 import 'native_glass.dart';
 
 abstract final class Palette {
@@ -138,10 +139,61 @@ class _CosmicBackgroundState extends ConsumerState<CosmicBackground>
     duration: const Duration(seconds: 55),
   );
   bool foreground = true;
+  ModalRoute<dynamic>? _route;
+  Animation<double>? _primaryAnim;
+  Animation<double>? _secondaryAnim;
+  bool _routeTransitioning = false;
+
+  bool _isRouteTransitioning(ModalRoute<dynamic>? route) {
+    if (route == null) return false;
+    if (route.offstage) return true;
+    final primary = route.animation;
+    final secondary = route.secondaryAnimation;
+    return (primary != null && primary.value < 1.0) ||
+        (secondary != null && secondary.value > 0.0);
+  }
+
+  void _attachRoute(ModalRoute<dynamic>? next) {
+    final nextPrimary = next?.animation;
+    final nextSecondary = next?.secondaryAnimation;
+    if (_primaryAnim != nextPrimary) {
+      _primaryAnim?.removeListener(_onRouteTick);
+      _primaryAnim = nextPrimary;
+      _primaryAnim?.addListener(_onRouteTick);
+    }
+    if (_secondaryAnim != nextSecondary) {
+      _secondaryAnim?.removeListener(_onRouteTick);
+      _secondaryAnim = nextSecondary;
+      _secondaryAnim?.addListener(_onRouteTick);
+    }
+    _route = next;
+    _routeTransitioning = _isRouteTransitioning(_route);
+  }
+
+  void _detachRoute() {
+    _primaryAnim?.removeListener(_onRouteTick);
+    _secondaryAnim?.removeListener(_onRouteTick);
+    _primaryAnim = null;
+    _secondaryAnim = null;
+    _route = null;
+  }
+
+  void _onRouteTick() {
+    final next = _isRouteTransitioning(_route);
+    if (next == _routeTransitioning || !mounted) return;
+    setState(() => _routeTransitioning = next);
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _attachRoute(ModalRoute.of(context));
   }
 
   @override
@@ -156,6 +208,7 @@ class _CosmicBackgroundState extends ConsumerState<CosmicBackground>
 
   @override
   void dispose() {
+    _detachRoute();
     WidgetsBinding.instance.removeObserver(this);
     motion.dispose();
     super.dispose();
@@ -168,7 +221,10 @@ class _CosmicBackgroundState extends ConsumerState<CosmicBackground>
         settings['animations'] == 'reduced' ||
         MediaQuery.disableAnimationsOf(context);
     final light = Theme.of(context).brightness == Brightness.light;
-    final active = foreground && TickerMode.valuesOf(context).enabled;
+    // Pause background drift during the ~350ms route slide so the surrounding
+    // RepaintBoundary stays cached as a single GPU texture at 60/120fps.
+    final active =
+        foreground && !_routeTransitioning && TickerMode.valuesOf(context).enabled;
     if (!reduced && active && !motion.isAnimating) motion.repeat();
     if ((reduced || !active) && motion.isAnimating) motion.stop();
     return Stack(
@@ -181,6 +237,7 @@ class _CosmicBackgroundState extends ConsumerState<CosmicBackground>
             child: Image.asset(
               'assets/backgrounds/cosmic_background.webp',
               fit: BoxFit.cover,
+              cacheWidth: DreamImageCache.cosmicBackgroundWidth,
               gaplessPlayback: true,
               errorBuilder: (_, error, stack) => const SizedBox.shrink(),
             ),
@@ -206,16 +263,9 @@ class _CosmicBackgroundState extends ConsumerState<CosmicBackground>
                     ),
                     child: child,
                   ),
-                  child: RepaintBoundary(
-                    child: Opacity(
-                      opacity: .23,
-                      child: Image.asset(
-                        'assets/backgrounds/nebula_foreground.webp',
-                        fit: BoxFit.fitWidth,
-                        cacheWidth: 1200,
-                        gaplessPlayback: true,
-                      ),
-                    ),
+                  child: BottomNebulaGlow(
+                    opacity: .23,
+                    fit: BoxFit.fitWidth,
                   ),
                 ),
               ),
@@ -289,6 +339,53 @@ class _CosmosPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CosmosPainter old) => old.light != light;
+}
+
+/// Bottom cloud accent with a smooth vertical alpha feather so the image never
+/// terminates in a hard horizontal edge above the tab bar.
+class BottomNebulaGlow extends StatelessWidget {
+  const BottomNebulaGlow({
+    super.key,
+    required this.opacity,
+    this.height,
+    this.fit = BoxFit.cover,
+  });
+  final double opacity;
+  final double? height;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ExcludeSemantics(
+      child: RepaintBoundary(
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.transparent,
+              Color(0x22ffffff),
+              Color(0x88ffffff),
+              Color(0xe6ffffff),
+              Colors.white,
+            ],
+            stops: [0.0, 0.24, 0.52, 0.78, 1.0],
+          ).createShader(rect),
+          child: Opacity(
+            opacity: opacity,
+            child: Image.asset(
+              'assets/backgrounds/nebula_foreground.webp',
+              height: height,
+              fit: fit,
+              cacheWidth: DreamImageCache.nebulaWidth,
+              gaplessPlayback: true,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class DreamSurface extends ConsumerWidget {
@@ -732,6 +829,8 @@ class DreamArtwork extends StatelessWidget {
           'assets/dreams/$id.webp',
           fit: BoxFit.cover,
           alignment: const Alignment(.35, 0),
+          cacheWidth: DreamImageCache.dreamArtworkWidth,
+          gaplessPlayback: true,
           errorBuilder: (_, error, stack) => const SizedBox.shrink(),
         ),
         if (child != null)

@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'core/asset_precache.dart';
 import 'core/design.dart';
 import 'core/launch_screen.dart';
 import 'core/native_tab_bar.dart';
@@ -260,17 +261,35 @@ GoRouter createRouter(bool onboarded) => GoRouter(
   ],
 );
 
-class DreamSpaceApp extends ConsumerWidget {
+class DreamSpaceApp extends ConsumerStatefulWidget {
   const DreamSpaceApp({super.key, required this.router});
   final GoRouter router;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DreamSpaceApp> createState() => _DreamSpaceAppState();
+}
+
+class _DreamSpaceAppState extends ConsumerState<DreamSpaceApp> {
+  bool _precacheScheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_precacheScheduled) {
+      _precacheScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(DreamImageCache.warmUp(context));
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider),
         en = ref.watch(englishProvider);
     return MaterialApp.router(
       title: 'DreamSpace',
       debugShowCheckedModeBanner: false,
-      routerConfig: router,
+      routerConfig: widget.router,
       locale: Locale(en ? 'en' : 'ru'),
       supportedLocales: const [Locale('ru'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -334,6 +353,11 @@ class DreamShell extends ConsumerWidget {
                 : MediaQuery.viewPaddingOf(context).bottom + 10,
             child: secondary == null
                 ? tabBar
+                : usesNativeGlass
+                ? _NativeTabTransitionVisibility(
+                    animation: secondary,
+                    child: tabBar,
+                  )
                 : AnimatedBuilder(
                     animation: secondary,
                     child: tabBar,
@@ -344,12 +368,9 @@ class DreamShell extends ConsumerWidget {
                       );
                       return IgnorePointer(
                         ignoring: t > 0.01,
-                        child: Offstage(
-                          offstage: usesNativeGlass && t > 0.0,
-                          child: Transform.translate(
-                            offset: Offset(0, slide * 130),
-                            child: child,
-                          ),
+                        child: Transform.translate(
+                          offset: Offset(0, slide * 130),
+                          child: child,
                         ),
                       );
                     },
@@ -359,4 +380,55 @@ class DreamShell extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _NativeTabTransitionVisibility extends StatefulWidget {
+  const _NativeTabTransitionVisibility({
+    required this.animation,
+    required this.child,
+  });
+  final Animation<double> animation;
+  final Widget child;
+  @override
+  State<_NativeTabTransitionVisibility> createState() =>
+      _NativeTabTransitionVisibilityState();
+}
+
+class _NativeTabTransitionVisibilityState
+    extends State<_NativeTabTransitionVisibility> {
+  late bool _hidden = widget.animation.value > 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.animation.addListener(_tick);
+  }
+
+  @override
+  void didUpdateWidget(covariant _NativeTabTransitionVisibility oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeListener(_tick);
+      widget.animation.addListener(_tick);
+      _hidden = widget.animation.value > 0.0;
+    }
+  }
+
+  void _tick() {
+    final next = widget.animation.value > 0.0;
+    if (next == _hidden || !mounted) return;
+    setState(() => _hidden = next);
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeListener(_tick);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: _hidden,
+    child: Offstage(offstage: _hidden, child: widget.child),
+  );
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/asset_precache.dart';
 import '../../core/design.dart';
 import '../../core/native_glass.dart';
 import '../../data/providers.dart';
@@ -255,7 +256,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ),
                               ),
                             _RecordButton(en: en),
-                            const SizedBox(height: Rhythm.s),
+                            const SizedBox(height: 10),
                             _DictateButton(en: en),
                             const SizedBox(height: Rhythm.s),
                             Text(
@@ -438,19 +439,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     left: -width * .1,
                     right: -width * .1,
                     bottom: -24,
-                    child: IgnorePointer(
-                      child: ExcludeSemantics(
-                        child: Opacity(
-                          opacity: .52,
-                          child: Image.asset(
-                            'assets/backgrounds/nebula_foreground.webp',
-                            height: 115,
-                            fit: BoxFit.cover,
-                            cacheWidth: 1000,
-                          ),
-                        ),
-                      ),
-                    ),
+                    child: const BottomNebulaGlow(opacity: .52, height: 150),
                   ),
               ],
             );
@@ -464,30 +453,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 class _FadedLibrary extends StatelessWidget {
   const _FadedLibrary();
   @override
-  Widget build(BuildContext context) => ShaderMask(
-    blendMode: BlendMode.dstIn,
-    shaderCallback: (rect) => const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        Colors.transparent,
-        Colors.white,
-        Colors.white,
-        Colors.transparent,
-      ],
-      stops: [0, .12, .65, 1],
-    ).createShader(rect),
+  Widget build(BuildContext context) => RepaintBoundary(
     child: ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (rect) => const LinearGradient(
-        colors: [Colors.transparent, Colors.white, Colors.white],
-        stops: [0, .3, 1],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Colors.transparent,
+          Colors.white,
+          Colors.white,
+          Colors.transparent,
+        ],
+        stops: [0, .12, .65, 1],
       ).createShader(rect),
-      child: Image.asset(
-        'assets/dreams/moon_library.webp',
-        fit: BoxFit.cover,
-        alignment: const Alignment(.65, 0),
-        cacheWidth: 1000,
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (rect) => const LinearGradient(
+          colors: [Colors.transparent, Colors.white, Colors.white],
+          stops: [0, .3, 1],
+        ).createShader(rect),
+        child: Image.asset(
+          'assets/dreams/moon_library.webp',
+          fit: BoxFit.cover,
+          alignment: const Alignment(.65, 0),
+          cacheWidth: DreamImageCache.dreamArtworkWidth,
+          gaplessPlayback: true,
+        ),
       ),
     ),
   );
@@ -504,7 +496,8 @@ class _QuoteMoon extends StatelessWidget {
         child: Image.asset(
           'assets/backgrounds/nebula_foreground.webp',
           fit: BoxFit.cover,
-          cacheWidth: 400,
+          cacheWidth: DreamImageCache.nebulaWidth,
+          gaplessPlayback: true,
         ),
       ),
     ],
@@ -883,7 +876,7 @@ class _RecordButtonState extends ConsumerState<_RecordButton>
                                 child: Image.asset(
                                   'assets/backgrounds/nebula_foreground.webp',
                                   fit: BoxFit.cover,
-                                  cacheWidth: 800,
+                                  cacheWidth: DreamImageCache.nebulaWidth,
                                   gaplessPlayback: true,
                                 ),
                               ),

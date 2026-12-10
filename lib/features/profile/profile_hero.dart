@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/asset_precache.dart';
 import '../../core/design.dart';
 import '../../data/providers.dart';
 
@@ -53,6 +54,8 @@ class _DreamProfileHeroState extends ConsumerState<DreamProfileHero>
                     child: Image.asset(
                       'assets/backgrounds/nebula_foreground.webp',
                       fit: BoxFit.contain,
+                      cacheWidth: DreamImageCache.nebulaWidth,
+                      gaplessPlayback: true,
                     ),
                   )
                 : RepaintBoundary(
@@ -61,7 +64,8 @@ class _DreamProfileHeroState extends ConsumerState<DreamProfileHero>
                       child: Image.asset(
                         'assets/profile/dream_sphere.png',
                         fit: BoxFit.contain,
-                        cacheWidth: 800,
+                        cacheWidth: DreamImageCache.dreamSphereWidth,
+                        gaplessPlayback: true,
                       ),
                       builder: (context, child) => Transform.translate(
                         offset: Offset(
@@ -130,7 +134,14 @@ class ProfileHandwritten extends ConsumerWidget {
       child: ExcludeSemantics(
         child: Opacity(
           opacity: .65,
-          child: Image.asset(path, width: 100, height: 66, fit: BoxFit.contain),
+          child: Image.asset(
+            path,
+            width: 100,
+            height: 66,
+            fit: BoxFit.contain,
+            cacheWidth: DreamImageCache.profileHandwrittenWidth,
+            gaplessPlayback: true,
+          ),
         ),
       ),
     );
@@ -150,25 +161,28 @@ class ProfileLandscape extends ConsumerWidget {
         false;
     return IgnorePointer(
       child: ExcludeSemantics(
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (r) => const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.transparent, Colors.white],
-            stops: [0, .7],
-          ).createShader(r),
-          child: Opacity(
-            opacity: Theme.of(context).brightness == Brightness.light
-                ? .15
-                : .55,
-            child: Image.asset(
-              ready
-                  ? 'assets/profile/profile_landscape.png'
-                  : 'assets/backgrounds/nebula_foreground.webp',
-              fit: BoxFit.cover,
-              alignment: Alignment.centerRight,
-              cacheWidth: 1000,
+        child: RepaintBoundary(
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (r) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.transparent, Colors.white],
+              stops: [0, .7],
+            ).createShader(r),
+            child: Opacity(
+              opacity: Theme.of(context).brightness == Brightness.light
+                  ? .15
+                  : .55,
+              child: Image.asset(
+                ready
+                    ? 'assets/profile/profile_landscape.png'
+                    : 'assets/backgrounds/nebula_foreground.webp',
+                fit: BoxFit.cover,
+                alignment: Alignment.centerRight,
+                cacheWidth: DreamImageCache.profileLandscapeWidth,
+                gaplessPlayback: true,
+              ),
             ),
           ),
         ),

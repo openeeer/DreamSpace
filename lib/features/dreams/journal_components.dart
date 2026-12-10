@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../core/asset_precache.dart';
 import '../../core/design.dart';
 import '../../core/native_glass.dart';
 import '../../data/providers.dart';
@@ -160,17 +161,21 @@ class JournalFilter extends ConsumerWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.expand = false,
   });
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final bool expand;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (usesNativeGlass) {
-      return NativeGlassButton(
+      final button = NativeGlassButton(
         label: label,
         selected: selected,
         prominent: selected,
+        compact: true,
+        showCheckmark: false,
         onPressed: () {
           if (ref.read(settingsProvider)['haptics'] != 'false') {
             HapticFeedback.selectionClick();
@@ -178,6 +183,7 @@ class JournalFilter extends ConsumerWidget {
           onTap();
         },
       );
+      return expand ? SizedBox(width: double.infinity, child: button) : button;
     }
     final reduced =
         MediaQuery.disableAnimationsOf(context) ||
@@ -196,7 +202,9 @@ class JournalFilter extends ConsumerWidget {
         },
         child: AnimatedContainer(
           duration: reduced ? Duration.zero : const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          width: expand ? double.infinity : null,
+          alignment: expand ? Alignment.center : null,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             color: selected
@@ -223,6 +231,9 @@ class JournalFilter extends ConsumerWidget {
           ),
           child: Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: uiFont,
               fontSize: 12.5,
@@ -373,6 +384,8 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
                       'assets/dreams/${dream.artwork}.webp',
                       fit: BoxFit.cover,
                       alignment: Alignment.centerRight,
+                      cacheWidth: DreamImageCache.dreamArtworkWidth,
+                      gaplessPlayback: true,
                       errorBuilder: (_, error, stack) =>
                           DreamArtwork(dream.artwork),
                     ),
@@ -487,26 +500,8 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    TweenAnimationBuilder<double>(
-                                      key: ValueKey(dream.favorite),
-                                      tween: Tween(
-                                        begin:
-                                            dream.favorite &&
-                                                !reduced &&
-                                                !usesNativeGlass
-                                            ? 1.18
-                                            : 1,
-                                        end: 1,
-                                      ),
-                                      duration: const Duration(
-                                        milliseconds: 220,
-                                      ),
-                                      builder: (context, value, child) =>
-                                          Transform.scale(
-                                            scale: value,
-                                            child: child,
-                                          ),
-                                      child: JournalIconButton(
+                                    if (usesNativeGlass)
+                                      JournalIconButton(
                                         label: dream.favorite
                                             ? tr(
                                                 en,
@@ -521,9 +516,45 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
                                         icon: dream.favorite
                                             ? CupertinoIcons.heart_fill
                                             : CupertinoIcons.heart,
-                                        onPressed: saving ? null : favorite,
+                                        onPressed: favorite,
+                                      )
+                                    else
+                                      TweenAnimationBuilder<double>(
+                                        key: ValueKey(dream.favorite),
+                                        tween: Tween(
+                                          begin: dream.favorite && !reduced
+                                              ? 1.18
+                                              : 1,
+                                          end: 1,
+                                        ),
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
+                                        builder: (context, value, child) =>
+                                            Transform.scale(
+                                              scale: value,
+                                              child: child,
+                                            ),
+                                        child: JournalIconButton(
+                                          label: dream.favorite
+                                              ? tr(
+                                                  en,
+                                                  'Убрать из избранного',
+                                                  'Remove from favorites',
+                                                )
+                                              : tr(
+                                                  en,
+                                                  'В избранное',
+                                                  'Add to favorites',
+                                                ),
+                                          icon: dream.favorite
+                                              ? CupertinoIcons.heart_fill
+                                              : CupertinoIcons.heart,
+                                          onPressed: saving ? null : favorite,
+                                        ),
                                       ),
-                                    ),
+                                    if (usesNativeGlass)
+                                      const SizedBox(width: 8),
                                     JournalIconButton(
                                       label: tr(
                                         en,

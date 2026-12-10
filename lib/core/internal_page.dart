@@ -1,10 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../data/providers.dart';
+import 'asset_precache.dart';
 import 'design.dart';
 import 'native_glass.dart';
 import 'native_presentations.dart';
@@ -314,6 +316,7 @@ class DreamInternalPage extends StatelessWidget {
     this.backLabel,
     this.compact = false,
     this.hero,
+    this.extendHeroBehindHeader = false,
   });
   final String title;
   final String? subtitle, backLabel;
@@ -321,134 +324,183 @@ class DreamInternalPage extends StatelessWidget {
   final VoidCallback? onBack;
   final bool compact;
   final Widget? hero;
+  final bool extendHeroBehindHeader;
   @override
-  Widget build(BuildContext context) => CupertinoPageScaffold(
-    backgroundColor: Colors.transparent,
-    child: Material(
-      type: MaterialType.transparency,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Palette.night.withValues(alpha: .12),
-                      Colors.transparent,
-                      Palette.night.withValues(alpha: .08),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    final header = Semantics(
+      sortKey: const OrdinalSortKey(0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: InternalStyle.maxWidth,
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 260,
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (r) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.white],
-                  ).createShader(r),
-                  child: Opacity(
-                    opacity: Theme.of(context).brightness == Brightness.dark
-                        ? .4
-                        : .12,
-                    child: Image.asset(
-                      'assets/profile/profile_landscape.png',
-                      fit: BoxFit.cover,
-                      alignment: Alignment.centerRight,
-                      cacheWidth: 1000,
-                      gaplessPlayback: true,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          child: DreamInternalHeader(
+            title: title,
+            actions: actions,
+            onBack: onBack,
+            backLabel: backLabel,
+            compact: compact,
           ),
-          SafeArea(
-            bottom: false,
-            child: Column(
+        ),
+      ),
+    );
+    final scroll = Semantics(
+      sortKey: const OrdinalSortKey(1),
+      child: CustomScrollView(
+        key: PageStorageKey('internal-$title'),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        slivers: [
+          if (hero != null) SliverToBoxAdapter(child: hero),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              InternalStyle.gutter,
+              extendHeroBehindHeader && hero != null ? 8 : 16,
+              InternalStyle.gutter,
+              MediaQuery.paddingOf(context).bottom + 36,
+            ),
+            sliver: SliverList.list(
               children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: InternalStyle.maxWidth,
-                    ),
-                    child: DreamInternalHeader(
-                      title: title,
-                      actions: actions,
-                      onBack: onBack,
-                      backLabel: backLabel,
-                      compact: compact,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: CustomScrollView(
-                    key: PageStorageKey('internal-$title'),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    physics: const BouncingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    ),
-                    slivers: [
-                      if (hero != null) SliverToBoxAdapter(child: hero),
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          InternalStyle.gutter,
-                          16,
-                          InternalStyle.gutter,
-                          MediaQuery.paddingOf(context).bottom + 36,
-                        ),
-                        sliver: SliverList.list(
-                          children: [
-                            if (subtitle != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 24),
-                                child: Text(
-                                  subtitle!,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    height: 1.4,
-                                    color: InternalStyle.muted(context),
-                                  ),
-                                ),
-                              ),
-                            for (final child in children)
-                              Center(
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: InternalStyle.maxWidth - 44,
-                                  ),
-                                  child: SizedBox(
-                                    width: double.infinity,
-                                    child: child,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                if (subtitle != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    child: Text(
+                      subtitle!,
+                      style: TextStyle(
+                        fontSize: 16,
+                        height: 1.4,
+                        color: InternalStyle.muted(context),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                for (final child in children)
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: InternalStyle.maxWidth - 44,
+                      ),
+                      child: SizedBox(width: double.infinity, child: child),
+                    ),
+                  ),
               ],
             ),
           ),
         ],
       ),
-    ),
-  );
+    );
+    return CupertinoPageScaffold(
+      backgroundColor: Colors.transparent,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Palette.night.withValues(alpha: .12),
+                        Colors.transparent,
+                        Palette.night.withValues(alpha: .08),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 260,
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: RepaintBoundary(
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (r) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Color(0x40ffffff),
+                          Color(0xc8ffffff),
+                          Colors.white,
+                        ],
+                        stops: [0.0, 0.32, 0.68, 1.0],
+                      ).createShader(r),
+                      child: Opacity(
+                        opacity: light ? .12 : .4,
+                        child: Image.asset(
+                          'assets/profile/profile_landscape.png',
+                          fit: BoxFit.cover,
+                          alignment: Alignment.centerRight,
+                          cacheWidth: DreamImageCache.profileLandscapeWidth,
+                          gaplessPlayback: true,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (extendHeroBehindHeader && hero != null) ...[
+              Positioned.fill(child: scroll),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: MediaQuery.paddingOf(context).top + 88,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          (light ? const Color(0xfff3f1fa) : Palette.night)
+                              .withValues(alpha: light ? .62 : .72),
+                          (light ? const Color(0xfff3f1fa) : Palette.night)
+                              .withValues(alpha: light ? .26 : .34),
+                          Colors.transparent,
+                        ],
+                        stops: const [0.0, 0.56, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: SafeArea(bottom: false, child: header),
+              ),
+            ] else
+              SafeArea(
+                bottom: false,
+                // Paint and compose the header *after* the scroll view so native
+                // iOS PlatformViews scrolled off the top edge never sit above
+                // the Back button or header actions in UIKit's hit-test hierarchy.
+                child: Column(
+                  verticalDirection: VerticalDirection.up,
+                  children: [
+                    Expanded(child: scroll),
+                    header,
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class DreamIconBubble extends StatelessWidget {

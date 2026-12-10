@@ -10,11 +10,12 @@ bool _isReducedMotion(BuildContext context) =>
     ProviderScope.containerOf(context).read(settingsProvider)['animations'] ==
         'reduced';
 
-/// Wraps a route in an isolated, opaque cosmic surface that dims cleanly when
-/// covered and shows a crisp leading edge while sliding over the route below.
+/// Wraps a route in an isolated, opaque cosmic surface whose content is cached
+/// in a dedicated [RepaintBoundary] while GPU-only transition layers handle
+/// dimming and the leading edge highlight without triggering page repaints.
 Widget dreamSurface(Widget child) => ClipRect(
-  child: RepaintBoundary(
-    child: _DreamRouteSurface(child: CosmicBackground(child: child)),
+  child: _DreamRouteSurface(
+    child: RepaintBoundary(child: CosmicBackground(child: child)),
   ),
 );
 
@@ -55,87 +56,110 @@ class _DreamRouteSurface extends StatefulWidget {
 }
 
 class _DreamRouteSurfaceState extends State<_DreamRouteSurface> {
-  ModalRoute<dynamic>? route;
+  static final Animatable<double> _dimTween = Tween<double>(
+    begin: 0.0,
+    end: 0.72,
+  ).chain(CurveTween(curve: Curves.fastEaseInToSlowEaseOut));
+
+  ModalRoute<dynamic>? _route;
+  Animation<double>? _dimAnimation;
+  bool _entering = false;
+
+  void _attach(ModalRoute<dynamic>? next) {
+    if (_route == next) return;
+    _detach();
+    _route = next;
+    final secondary = _route?.secondaryAnimation;
+    _dimAnimation = secondary?.drive(_dimTween);
+    final primary = _route?.animation;
+    primary?.addListener(_onPrimaryTick);
+    _entering = _isEntering(primary);
+  }
+
+  void _detach() {
+    _route?.animation?.removeListener(_onPrimaryTick);
+    _route = null;
+    _dimAnimation = null;
+  }
+
+  bool _isEntering(Animation<double>? primary) {
+    if (primary == null) return false;
+    final v = primary.value;
+    return v > 0.0 && v < 1.0;
+  }
+
+  void _onPrimaryTick() {
+    final next = _isEntering(_route?.animation);
+    if (next == _entering || !mounted) return;
+    setState(() => _entering = next);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    route = ModalRoute.of(context);
+    _attach(ModalRoute.of(context));
+  }
+
+  @override
+  void dispose() {
+    _detach();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final activeRoute = route;
-    if (activeRoute == null) return widget.child;
-    final listenable = Listenable.merge([
-      if (activeRoute.animation != null) activeRoute.animation!,
-      if (activeRoute.secondaryAnimation != null)
-        activeRoute.secondaryAnimation!,
-    ]);
     final light = Theme.of(context).brightness == Brightness.light;
     final veilColor = light ? const Color(0xfff3f1fa) : Palette.night;
     final edgeColor = light
         ? const Color(0xff6652b8).withValues(alpha: .18)
         : Palette.lavender.withValues(alpha: .26);
-    return AnimatedBuilder(
-      animation: listenable,
-      child: widget.child,
-      builder: (context, child) {
-        final primary = (activeRoute.animation?.value ?? 1.0).clamp(0.0, 1.0);
-        final secondary = (activeRoute.secondaryAnimation?.value ?? 0.0).clamp(
-          0.0,
-          1.0,
-        );
-        final dim = Curves.fastEaseInToSlowEaseOut.transform(secondary);
-        final entering = primary > 0.0 && primary < 1.0;
-        // Keep child at slot 0 of a stable Stack so toggling transition overlays
-        // never unmounts or remounts the route subtree or its UiKitViews.
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            child!,
-            if (dim > 0.0)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    color: veilColor.withValues(
-                      alpha: (0.88 * dim).clamp(0.0, 1.0),
-                    ),
+
+    // Keep widget.child at slot 0 of a stable Stack so toggling transition
+    // overlays never unmounts or remounts the route subtree.
+    // Dimming uses FadeTransition (pure GPU layer opacity: 0 rebuilds/repaints).
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        if (_dimAnimation != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: FadeTransition(
+                opacity: _dimAnimation!,
+                child: ColoredBox(color: veilColor),
+              ),
+            ),
+          ),
+        if (_entering)
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 14,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Colors.black.withValues(alpha: light ? .06 : .28),
+                      Colors.transparent,
+                    ],
                   ),
                 ),
               ),
-            if (entering)
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 14,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          Colors.black.withValues(alpha: light ? .06 : .28),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (entering)
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 1,
-                child: IgnorePointer(child: ColoredBox(color: edgeColor)),
-              ),
-          ],
-        );
-      },
+            ),
+          ),
+        if (_entering)
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 1,
+            child: IgnorePointer(child: ColoredBox(color: edgeColor)),
+          ),
+      ],
     );
   }
 }

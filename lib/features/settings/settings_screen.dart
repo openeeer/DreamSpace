@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../core/asset_precache.dart';
 import '../../core/design.dart';
 import '../../core/internal_page.dart';
 import '../../core/notifications.dart';
@@ -83,7 +84,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       'assets/profile/dream_sphere.png',
                       width: 64,
                       height: 64,
-                      cacheWidth: 240,
+                      cacheWidth: DreamImageCache.dreamSphereWidth,
                       gaplessPlayback: true,
                     ),
                   ),
@@ -124,6 +125,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               'assets/profile/settings_handwritten_ru.png',
               height: 64,
               fit: BoxFit.contain,
+              cacheHeight: DreamImageCache.settingsHandwrittenHeight,
               gaplessPlayback: true,
               semanticLabel: 'Маленькие настройки — большие сны',
             ),

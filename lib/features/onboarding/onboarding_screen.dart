@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/asset_precache.dart';
 import '../../core/design.dart';
 import '../../core/internal_page.dart';
 import '../../core/native_glass.dart';
@@ -396,6 +397,8 @@ class _WelcomeArt extends StatelessWidget {
                       child: Image.asset(
                         'assets/dreams/$name.webp',
                         fit: BoxFit.cover,
+                        cacheWidth: DreamImageCache.dreamArtworkWidth,
+                        gaplessPlayback: true,
                       ),
                     ),
                   ),
@@ -413,6 +416,8 @@ class _WelcomeArt extends StatelessWidget {
                       child: Image.asset(
                         'assets/profile/dream_sphere.png',
                         fit: BoxFit.contain,
+                        cacheWidth: DreamImageCache.dreamSphereWidth,
+                        gaplessPlayback: true,
                       ),
                     ),
                   ),

@@ -2,10 +2,12 @@ import 'package:dreamspace/core/internal_page.dart';
 import 'package:dreamspace/core/native_glass.dart';
 import 'package:dreamspace/core/native_tab_bar.dart';
 import 'package:dreamspace/core/native_presentations.dart';
+import 'package:dreamspace/core/route_surface.dart';
 import 'package:dreamspace/core/design.dart';
 import 'package:dreamspace/data/providers.dart';
 import 'package:dreamspace/data/database.dart';
 import 'package:dreamspace/data/repository.dart';
+import 'package:dreamspace/features/dreams/journal_components.dart';
 import 'package:dreamspace/main.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -361,6 +363,232 @@ void main() {
       expect(tester.getSize(find.byType(UiKitView)).height, 83);
       await nativeEvent(id, 'select', 3);
       expect(selected, 3);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'DreamInternalPage composes header above scroll view so scrolled settings keep Back responsive',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      final repo = DreamRepository(db);
+      await tester.runAsync(repo.initialize);
+      final container = ProviderContainer(
+        overrides: [repositoryProvider.overrideWithValue(repo)],
+      );
+      addTearDown(container.dispose);
+      var popped = false;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            home: Builder(
+              builder: (context) => DreamInternalPage(
+                title: 'Настройки',
+                onBack: () => popped = true,
+                children: const [
+                  DreamSettingsSection(
+                    children: [
+                      DreamSettingsRow(
+                        icon: Icons.language,
+                        title: 'Язык',
+                        trailing: DreamGlassSwitch(
+                          value: true,
+                          onChanged: null,
+                          label: 'Язык',
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 1200),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Header must render visually at the top while being painted *after*
+      // the scroll view (VerticalDirection.up) so UIKit keeps it above
+      // scrolled PlatformViews.
+      final headerRect = tester.getRect(find.byType(DreamInternalHeader));
+      final scrollRect = tester.getRect(find.byType(CustomScrollView));
+      expect(headerRect.bottom, lessThanOrEqualTo(scrollRect.top + 0.5));
+      final column = tester.widget<Column>(
+        find.ancestor(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Column),
+        ).first,
+      );
+      expect(column.verticalDirection, VerticalDirection.up);
+
+      // Scroll content up past the header and verify Back still works.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      final backId = views.entries
+          .singleWhere((e) => e.value['symbol'] == 'chevron.left')
+          .key;
+      await nativeEvent(backId, 'change', true);
+      expect(popped, true);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'Card favorite and actions buttons do not overlap bleed hit boxes and preserve view identity',
+    (tester) async {
+      await tester.runAsync(() => initializeDateFormatting('ru'));
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      final repo = DreamRepository(db);
+      await tester.runAsync(repo.initialize);
+      final container = ProviderContainer(
+        overrides: [repositoryProvider.overrideWithValue(repo)],
+      );
+      addTearDown(container.dispose);
+      final dream = (await tester.runAsync(repo.all))!.first;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 380,
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final list = ref.watch(dreamsProvider).value ?? [dream];
+                      final current = list.firstWhere((d) => d.id == dream.id);
+                      return DreamJournalCard(dream: current, en: false);
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final buttons = find.byType(JournalIconButton);
+      expect(buttons, findsNWidgets(2));
+      final heartButtonRect = tester.getRect(buttons.at(0));
+      final ellipsisUiKitRect = tester.getRect(
+        find.descendant(of: buttons.at(1), matching: find.byType(UiKitView)),
+      );
+      // Right button's extended UiKitView (including bleed) must not cover
+      // the favorite button's own bounds.
+      expect(
+        ellipsisUiKitRect.left,
+        greaterThanOrEqualTo(heartButtonRect.right - 0.1),
+      );
+
+      final initialFavorite = dream.favorite;
+      final heartId = views.entries
+          .singleWhere(
+            (e) =>
+                e.value['symbol'] == (initialFavorite ? 'heart.fill' : 'heart'),
+          )
+          .key;
+      await nativeEvent(heartId, 'change', true);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+
+      // Same PlatformView id must stay alive with updated SF Symbol.
+      expect(views.containsKey(heartId), true);
+      expect(
+        views[heartId]!['symbol'],
+        initialFavorite ? 'heart' : 'heart.fill',
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'iOS route transition defers incoming UiKitViews until slide settles and restores previous views on pop',
+    (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      late BuildContext rootContext;
+      var detailTapped = false;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: ThemeData.dark(),
+            home: Builder(
+              builder: (context) {
+                rootContext = context;
+                return Scaffold(
+                  body: Center(
+                    child: NativeGlassButton(
+                      label: 'Open',
+                      onPressed: () {},
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final rootViewIds = views.keys.toSet();
+      expect(rootViewIds.length, 1);
+
+      // Push a second screen with a native glass button using iOS CupertinoPageRoute.
+      Navigator.of(rootContext).push(
+        dreamPageRoute(
+          rootContext,
+          Scaffold(
+            body: Center(
+              child: NativeGlassButton(
+                label: 'Action',
+                prominent: true,
+                onPressed: () => detailTapped = true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Mid-transition: incoming UiKitView is deferred so zero extra native
+      // glass views synchronize during the slide.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(
+        views.map((k, v) => MapEntry(k, v['label'])),
+        {rootViewIds.single: 'Open'},
+      );
+
+      // Once settled (CupertinoPageRoute is 500ms), the incoming screen mounts
+      // its native button and handles taps.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      final detailIds = views.keys.toSet().difference(rootViewIds);
+      expect(detailIds.length, 1);
+      await nativeEvent(detailIds.single, 'change', true);
+      expect(detailTapped, true);
+
+      // Pop back and confirm the original root view kept its identity.
+      Navigator.of(rootContext).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(views.containsKey(rootViewIds.single), true);
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
