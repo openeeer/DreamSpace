@@ -56,40 +56,51 @@ class _DreamRouteSurface extends StatefulWidget {
 }
 
 class _DreamRouteSurfaceState extends State<_DreamRouteSurface> {
+  // Subtle iOS-native scrim (~28%) so the underlying page and bottom tab bar
+  // remain clearly visible as soon as the user swipes or pops back.
   static final Animatable<double> _dimTween = Tween<double>(
     begin: 0.0,
-    end: 0.72,
-  ).chain(CurveTween(curve: Curves.fastEaseInToSlowEaseOut));
+    end: 0.28,
+  ).chain(CurveTween(curve: Curves.easeOut));
 
   ModalRoute<dynamic>? _route;
+  Animation<double>? _primaryAnim;
+  Animation<double>? _secondaryAnim;
   Animation<double>? _dimAnimation;
   bool _entering = false;
 
   void _attach(ModalRoute<dynamic>? next) {
-    if (_route == next) return;
-    _detach();
+    final nextPrimary = next?.animation;
+    final nextSecondary = next?.secondaryAnimation;
+    if (_primaryAnim != nextPrimary) {
+      _primaryAnim?.removeListener(_onPrimaryTick);
+      _primaryAnim = nextPrimary;
+      _primaryAnim?.addListener(_onPrimaryTick);
+    }
+    if (_secondaryAnim != nextSecondary) {
+      _secondaryAnim = nextSecondary;
+      _dimAnimation = _secondaryAnim?.drive(_dimTween);
+    }
     _route = next;
-    final secondary = _route?.secondaryAnimation;
-    _dimAnimation = secondary?.drive(_dimTween);
-    final primary = _route?.animation;
-    primary?.addListener(_onPrimaryTick);
-    _entering = _isEntering(primary);
+    _entering = _isEntering(_primaryAnim);
   }
 
   void _detach() {
-    _route?.animation?.removeListener(_onPrimaryTick);
+    _primaryAnim?.removeListener(_onPrimaryTick);
+    _primaryAnim = null;
+    _secondaryAnim = null;
     _route = null;
     _dimAnimation = null;
   }
 
   bool _isEntering(Animation<double>? primary) {
-    if (primary == null) return false;
+    if (primary == null || (_route?.offstage ?? false)) return false;
     final v = primary.value;
     return v > 0.0 && v < 1.0;
   }
 
   void _onPrimaryTick() {
-    final next = _isEntering(_route?.animation);
+    final next = _isEntering(_primaryAnim);
     if (next == _entering || !mounted) return;
     setState(() => _entering = next);
   }

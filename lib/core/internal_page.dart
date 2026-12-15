@@ -217,12 +217,14 @@ class DreamInternalHeader extends StatelessWidget {
     this.onBack,
     this.backLabel,
     this.compact = false,
+    this.titleSize,
   });
   final String title;
   final List<Widget> actions;
   final VoidCallback? onBack;
   final String? backLabel;
   final bool compact;
+  final double? titleSize;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(
@@ -246,16 +248,20 @@ class DreamInternalHeader extends StatelessWidget {
               },
         );
         final large = MediaQuery.textScalerOf(context).scale(16) > 22;
+        final resolvedSize =
+            titleSize ??
+            (compact || actions.isNotEmpty
+                ? 20.0
+                : c.maxWidth < 340
+                ? 26.0
+                : 28.0);
         final titleWidget = Text(
           title,
           textAlign: TextAlign.center,
-          style: display(
-            compact || actions.isNotEmpty
-                ? 22
-                : c.maxWidth < 340
-                ? 26
-                : 28,
-          ),
+          maxLines: !large && actions.isNotEmpty ? 1 : null,
+          softWrap: large || actions.isEmpty,
+          overflow: !large && actions.isNotEmpty ? TextOverflow.visible : null,
+          style: display(resolvedSize),
         );
         if (large || (c.maxWidth < 350 && actions.length > 1)) {
           return Column(
@@ -279,9 +285,15 @@ class DreamInternalHeader extends StatelessWidget {
           return Row(
             children: [
               back,
-              const SizedBox(width: 12),
-              Expanded(child: titleWidget),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: titleWidget,
+                ),
+              ),
+              const SizedBox(width: 10),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 8,
@@ -305,7 +317,7 @@ class DreamInternalHeader extends StatelessWidget {
   );
 }
 
-class DreamInternalPage extends StatelessWidget {
+class DreamInternalPage extends ConsumerWidget {
   const DreamInternalPage({
     super.key,
     required this.title,
@@ -315,6 +327,7 @@ class DreamInternalPage extends StatelessWidget {
     this.onBack,
     this.backLabel,
     this.compact = false,
+    this.titleSize,
     this.hero,
     this.extendHeroBehindHeader = false,
   });
@@ -323,11 +336,15 @@ class DreamInternalPage extends StatelessWidget {
   final List<Widget> children, actions;
   final VoidCallback? onBack;
   final bool compact;
+  final double? titleSize;
   final Widget? hero;
   final bool extendHeroBehindHeader;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final light = Theme.of(context).brightness == Brightness.light;
+    final opaque =
+        ref.watch(settingsProvider)['opaque'] == 'true' ||
+        MediaQuery.highContrastOf(context);
     final header = Semantics(
       sortKey: const OrdinalSortKey(0),
       child: Center(
@@ -341,6 +358,7 @@ class DreamInternalPage extends StatelessWidget {
             onBack: onBack,
             backLabel: backLabel,
             compact: compact,
+            titleSize: titleSize,
           ),
         ),
       ),
@@ -456,31 +474,76 @@ class DreamInternalPage extends StatelessWidget {
                 top: 0,
                 left: 0,
                 right: 0,
-                height: MediaQuery.paddingOf(context).top + 88,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          (light ? const Color(0xfff3f1fa) : Palette.night)
-                              .withValues(alpha: light ? .62 : .72),
-                          (light ? const Color(0xfff3f1fa) : Palette.night)
-                              .withValues(alpha: light ? .26 : .34),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.56, 1.0],
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ClipRect(
+                          child: opaque
+                              ? DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: (light
+                                            ? const Color(0xfff3f1fa)
+                                            : Palette.night)
+                                        .withValues(alpha: .94),
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: light
+                                            ? Colors.black.withValues(alpha: .08)
+                                            : Colors.white.withValues(alpha: .12),
+                                        width: .5,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : BackdropFilter(
+                                  filter: ImageFilter.blur(
+                                    sigmaX: 20,
+                                    sigmaY: 20,
+                                  ),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: light
+                                            ? [
+                                                const Color(0xfff3f1fa)
+                                                    .withValues(alpha: .68),
+                                                const Color(0xfff3f1fa)
+                                                    .withValues(alpha: .42),
+                                              ]
+                                            : [
+                                                Palette.night.withValues(
+                                                  alpha: .62,
+                                                ),
+                                                Palette.night.withValues(
+                                                  alpha: .36,
+                                                ),
+                                              ],
+                                      ),
+                                      border: Border(
+                                        bottom: BorderSide(
+                                          color: light
+                                              ? Colors.black.withValues(
+                                                  alpha: .07,
+                                                )
+                                              : Colors.white.withValues(
+                                                  alpha: .10,
+                                                ),
+                                          width: .5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ),
                       ),
                     ),
-                  ),
+                    SafeArea(bottom: false, child: header),
+                  ],
                 ),
-              ),
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: SafeArea(bottom: false, child: header),
               ),
             ] else
               SafeArea(

@@ -759,53 +759,135 @@ class MoodOrb extends StatelessWidget {
     this.selected = false,
     this.onTap,
     this.size = 48,
+    this.itemWidth,
   });
   final Mood mood;
   final bool en, selected;
   final VoidCallback? onTap;
   final double size;
+  final double? itemWidth;
   @override
   Widget build(BuildContext context) {
     final color = moodColor(mood);
+    final light = Theme.of(context).brightness == Brightness.light;
+    final icon = moodIcon(mood);
+    final useNative = usesNativeGlass && onTap != null && nativeSymbol(icon) != null;
+
+    Widget orb;
+    if (useNative) {
+      orb = DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: selected ? .42 : .16),
+              blurRadius: selected ? 18 : 12,
+              spreadRadius: selected ? 1 : 0,
+            ),
+          ],
+        ),
+        child: NativeGlassButton(
+          label: mood.label(en),
+          icon: icon,
+          selected: selected,
+          prominent: selected,
+          showCheckmark: false,
+          tintColor: color,
+          size: size,
+          onPressed: onTap,
+        ),
+      );
+    } else {
+      orb = AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: selected
+                ? [
+                    color.withValues(alpha: .90),
+                    color.withValues(alpha: .58),
+                  ]
+                : light
+                ? [
+                    Colors.white.withValues(alpha: .85),
+                    color.withValues(alpha: .16),
+                  ]
+                : [
+                    Colors.white.withValues(alpha: .18),
+                    color.withValues(alpha: .22),
+                    Palette.surface.withValues(alpha: .82),
+                  ],
+          ),
+          border: Border.all(
+            color: selected
+                ? Colors.white.withValues(alpha: .72)
+                : color.withValues(alpha: light ? .42 : .52),
+            width: selected ? 1.4 : .85,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: selected ? .38 : .16),
+              blurRadius: selected ? 18 : 12,
+            ),
+          ],
+        ),
+        child: Icon(
+          icon,
+          color: selected ? Colors.white : color,
+          size: size * .44,
+        ),
+      );
+    }
+
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        orb,
+        const SizedBox(height: 9),
+        Text(
+          mood.label(en),
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: uiFont,
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            color: selected
+                ? Theme.of(context).colorScheme.onSurface
+                : Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
+    final body = itemWidth != null
+        ? SizedBox(
+            width: itemWidth,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              child: column,
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: column,
+          );
+
     return Semantics(
       button: onTap != null,
       selected: selected,
       label: mood.label(en),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    center: const Alignment(-.4, -.5),
-                    colors: [color.withValues(alpha: .42), Palette.surface],
-                  ),
-                  border: Border.all(
-                    color: color.withValues(alpha: selected ? 1 : .65),
-                    width: selected ? 1.7 : .8,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withValues(alpha: selected ? .32 : .14),
-                      blurRadius: 18,
-                    ),
-                  ],
-                ),
-                child: Icon(moodIcon(mood), color: color, size: size * .45),
-              ),
-              const SizedBox(height: 9),
-              Text(mood.label(en), style: const TextStyle(fontSize: 12)),
-            ],
-          ),
-        ),
+        child: body,
       ),
     );
   }

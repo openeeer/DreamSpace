@@ -44,6 +44,7 @@ class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
   Animation<double>? _secondaryAnim;
   bool _transitioning = false;
   bool _hasMountedPlatform = false;
+  bool _fadingOutProxy = false;
 
   double get _effectiveBleed {
     if (widget.bleed != null) return widget.bleed!;
@@ -102,8 +103,14 @@ class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
     if (next == _transitioning) return;
     if (!mounted) return;
     setState(() {
+      final wasTransitioning = _transitioning;
       _transitioning = next;
-      if (!next) _hasMountedPlatform = true;
+      if (next) {
+        _fadingOutProxy = false;
+      } else {
+        _hasMountedPlatform = true;
+        if (wasTransitioning) _fadingOutProxy = true;
+      }
     });
   }
 
@@ -153,7 +160,10 @@ class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
     ref.watch(settingsProvider);
     final config = configuration(context);
     final bleed = _effectiveBleed;
+    final reducedMotion = config['reducedMotion'] == true;
+    final opaque = config['opaque'] == true;
     final showProxy = _transitioning;
+    final keepProxy = showProxy || (_fadingOutProxy && !reducedMotion);
     final mountPlatform = _hasMountedPlatform || !showProxy;
     if (mountPlatform) _hasMountedPlatform = true;
 
@@ -229,15 +239,28 @@ class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
             bottom: -bleed,
             child: platform,
           ),
-        if (showProxy && widget.kind != 'surface')
+        if (keepProxy)
           Positioned.fill(
             key: const ValueKey('native-glass-proxy'),
             child: IgnorePointer(
               child: ExcludeSemantics(
-                child: _GlassTransitionProxy(
-                  kind: widget.kind,
-                  properties: widget.properties,
-                  sizingChild: widget.sizingChild,
+                child: AnimatedOpacity(
+                  opacity: showProxy ? 1.0 : 0.0,
+                  duration: showProxy || reducedMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 140),
+                  curve: Curves.easeOut,
+                  onEnd: () {
+                    if (mounted && !_transitioning && _fadingOutProxy) {
+                      setState(() => _fadingOutProxy = false);
+                    }
+                  },
+                  child: _GlassTransitionProxy(
+                    kind: widget.kind,
+                    properties: widget.properties,
+                    sizingChild: widget.sizingChild,
+                    opaque: opaque,
+                  ),
                 ),
               ),
             ),
@@ -247,19 +270,21 @@ class _NativeGlassControlState extends ConsumerState<NativeGlassControl> {
   }
 }
 
-/// Lightweight GPU-only stand-in rendered during the ~350ms iOS slide
-/// transition so zero native UiKitViews / UIGlassEffect layers need hybrid
-/// composition while the route is moving.
+/// Frosted GPU-only stand-in rendered during the iOS slide transition so panels
+/// and controls stay visually frosted from frame 0 while avoiding native
+/// UiKitView hybrid composition overhead mid-slide, then crossfades cleanly.
 class _GlassTransitionProxy extends StatelessWidget {
   const _GlassTransitionProxy({
     required this.kind,
     required this.properties,
     required this.sizingChild,
+    required this.opaque,
   });
 
   final String kind;
   final Map<String, Object> properties;
   final Widget sizingChild;
+  final bool opaque;
 
   @override
   Widget build(BuildContext context) {
@@ -271,38 +296,86 @@ class _GlassTransitionProxy extends StatelessWidget {
         : const Color(0xfff5f1ff);
 
     switch (kind) {
+      case 'surface':
+        final radius = (properties['radius'] as num?)?.toDouble() ?? 24.0;
+        final clear = properties['clear'] as bool? ?? false;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: light
+                  ? (clear
+                        ? const [Color(0xc8faf8ff), Color(0xbeebe6f9)]
+                        : const [Color(0xe4faf8ff), Color(0xd8ebe6f9)])
+                  : (clear
+                        ? const [Color(0x9e23284a), Color(0xac141936)]
+                        : const [Color(0xc825294a), Color(0xd2151936)]),
+            ),
+          ),
+        );
       case 'button':
         final prominent = properties['prominent'] as bool? ?? false;
         final large = properties['large'] as bool? ?? false;
         final glass = properties['glass'] as bool? ?? true;
-        final fg = prominent ? Colors.white : foreground;
-        final bg = !glass
-            ? Colors.transparent
+        final tintValue = properties['tintColor'] as int?;
+        final tint = tintValue == null ? null : Color(tintValue);
+        final iconSize = (properties['iconSize'] as num?)?.toDouble();
+        final fg = prominent ? Colors.white : (tint ?? foreground);
+        final gradient = !glass
+            ? null
             : prominent
-            ? (large ? const Color(0xff7f5ee6) : accent)
-            : light
-            ? Colors.white.withValues(alpha: .72)
-            : Colors.white.withValues(alpha: .11);
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: tint != null
+                    ? [
+                        tint.withValues(alpha: .94),
+                        tint.withValues(alpha: .76),
+                      ]
+                    : large
+                    ? const [Color(0xf28765ed), Color(0xf26b4ed6)]
+                    : const [Color(0xf07a5dd9), Color(0xf06348c2)],
+              )
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: light
+                    ? (opaque
+                          ? const [Color(0xfff4f1fc), Color(0xffe8e3f6)]
+                          : const [Color(0xe8ffffff), Color(0xdcece7fa)])
+                    : (opaque
+                          ? const [Color(0xf2282d4d), Color(0xf21d213d)]
+                          : const [Color(0xcc2c3156), Color(0xc41b203d)]),
+              );
         final border = !glass
             ? null
             : Border.all(
                 color: prominent
-                    ? Colors.white.withValues(alpha: .28)
+                    ? Colors.white.withValues(alpha: .30)
+                    : tint != null
+                    ? tint.withValues(alpha: .35)
                     : light
-                    ? accent.withValues(alpha: .16)
-                    : Colors.white.withValues(alpha: .18),
-                width: .65,
+                    ? accent.withValues(alpha: .18)
+                    : Colors.white.withValues(alpha: .22),
+                width: .7,
               );
         return Opacity(
           opacity: enabled ? 1 : .45,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(large ? 28 : 22),
+              gradient: gradient,
+              borderRadius: BorderRadius.circular(
+                large ? 28 : (iconSize != null ? 999 : 22),
+              ),
               border: border,
             ),
             child: IconTheme(
-              data: IconThemeData(color: fg, size: large ? 20 : 18),
+              data: IconThemeData(
+                color: fg,
+                size: iconSize ?? (large ? 20 : 18),
+              ),
               child: DefaultTextStyle.merge(
                 style: TextStyle(color: fg),
                 child: Center(child: sizingChild),
@@ -324,8 +397,8 @@ class _GlassTransitionProxy extends StatelessWidget {
                 color: value
                     ? accent
                     : (light
-                          ? Colors.black.withValues(alpha: .12)
-                          : Colors.white.withValues(alpha: .18)),
+                          ? Colors.black.withValues(alpha: .16)
+                          : const Color(0xb8363b5e)),
               ),
               child: Align(
                 alignment: value ? Alignment.centerRight : Alignment.centerLeft,
@@ -350,10 +423,16 @@ class _GlassTransitionProxy extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               color: light
-                  ? Colors.black.withValues(alpha: .07)
-                  : Colors.white.withValues(alpha: .10),
+                  ? const Color(0xdce8e4f5)
+                  : const Color(0xc41e2340),
+              border: Border.all(
+                color: light
+                    ? accent.withValues(alpha: .14)
+                    : Colors.white.withValues(alpha: .14),
+                width: .65,
+              ),
             ),
             child: Row(
               children: [
@@ -363,10 +442,10 @@ class _GlassTransitionProxy extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: i == index
                           ? BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(9),
                               color: light
                                   ? Colors.white
-                                  : Colors.white.withValues(alpha: .20),
+                                  : const Color(0xe03d436b),
                             )
                           : null,
                       child: Text(
@@ -466,7 +545,15 @@ String? nativeSymbol(IconData? icon) => {
   CupertinoIcons.xmark_circle_fill: 'xmark.circle.fill',
   CupertinoIcons.slider_horizontal_3: 'slider.horizontal.3',
   CupertinoIcons.sparkles: 'sparkles',
+  CupertinoIcons.moon: 'moon',
   CupertinoIcons.moon_fill: 'moon.fill',
+  CupertinoIcons.moon_zzz: 'moon.zzz',
+  CupertinoIcons.wind: 'wind',
+  CupertinoIcons.sun_max: 'sun.max',
+  CupertinoIcons.cloud_rain: 'cloud.rain',
+  CupertinoIcons.hurricane: 'hurricane',
+  CupertinoIcons.cloud_bolt: 'cloud.bolt',
+  CupertinoIcons.leaf_arrow_circlepath: 'leaf',
   CupertinoIcons.waveform: 'waveform',
   CupertinoIcons.checkmark_circle_fill: 'checkmark.circle.fill',
   CupertinoIcons.checkmark: 'checkmark',
@@ -486,6 +573,8 @@ class NativeGlassButton extends StatelessWidget {
     this.large = false,
     this.compact = false,
     this.showCheckmark = true,
+    this.tintColor,
+    this.size,
   });
   final String label;
   final VoidCallback? onPressed;
@@ -498,76 +587,84 @@ class NativeGlassButton extends StatelessWidget {
       large,
       compact,
       showCheckmark;
+  final Color? tintColor;
+  final double? size;
 
   @override
-  Widget build(BuildContext context) => NativeGlassControl(
-    kind: 'button',
-    properties: {
-      'label': label,
-      'symbol': ?nativeSymbol(icon),
-      'enabled': onPressed != null,
-      'prominent': prominent,
-      'selected': selected,
-      'busy': busy,
-      'showIconLabel': showIconLabel,
-      'glass': glass,
-      'large': large,
-      'compact': compact,
-      'showCheckmark': showCheckmark,
-    },
-    onChanged: (_) => onPressed?.call(),
-    sizingChild: ConstrainedBox(
-      constraints: BoxConstraints(
-        minWidth: 44,
-        minHeight: large ? 56 : 44,
-      ),
-      child: nativeSymbol(icon) == null || showIconLabel
-          ? Padding(
-              padding: large
-                  ? const EdgeInsets.symmetric(horizontal: 22, vertical: 15)
-                  : compact
-                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 9)
-                  : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (showIconLabel && icon != null) ...[
-                    Icon(icon, size: large ? 20 : 18),
-                    SizedBox(width: large ? 10 : 8),
-                  ] else if (selected && showCheckmark) ...[
-                    const Icon(CupertinoIcons.check_mark, size: 18),
-                    const SizedBox(width: 8),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: compact ? 1 : null,
-                      overflow: compact ? TextOverflow.ellipsis : null,
-                      style: TextStyle(
-                        fontSize: large
-                            ? 16
-                            : compact
-                            ? 13
-                            : 14.5,
-                        fontWeight: compact && !selected
-                            ? FontWeight.w500
-                            : FontWeight.w600,
+  Widget build(BuildContext context) {
+    final targetSize = size ?? (large ? 56.0 : 44.0);
+    final resolvedIconSize = size != null ? size! * .44 : (large ? 20.0 : 18.0);
+    return NativeGlassControl(
+      kind: 'button',
+      properties: {
+        'label': label,
+        'symbol': ?nativeSymbol(icon),
+        'enabled': onPressed != null,
+        'prominent': prominent,
+        'selected': selected,
+        'busy': busy,
+        'showIconLabel': showIconLabel,
+        'glass': glass,
+        'large': large,
+        'compact': compact,
+        'showCheckmark': showCheckmark,
+        if (tintColor != null) 'tintColor': tintColor!.toARGB32(),
+        if (size != null) 'iconSize': resolvedIconSize,
+      },
+      onChanged: (_) => onPressed?.call(),
+      sizingChild: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: size ?? 44,
+          minHeight: targetSize,
+        ),
+        child: nativeSymbol(icon) == null || showIconLabel
+            ? Padding(
+                padding: large
+                    ? const EdgeInsets.symmetric(horizontal: 22, vertical: 15)
+                    : compact
+                    ? const EdgeInsets.symmetric(horizontal: 8, vertical: 9)
+                    : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (showIconLabel && icon != null) ...[
+                      Icon(icon, size: resolvedIconSize),
+                      SizedBox(width: large ? 10 : 8),
+                    ] else if (selected && showCheckmark) ...[
+                      const Icon(CupertinoIcons.check_mark, size: 18),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: compact ? 1 : null,
+                        overflow: compact ? TextOverflow.ellipsis : null,
+                        style: TextStyle(
+                          fontSize: large
+                              ? 16
+                              : compact
+                              ? 13
+                              : 14.5,
+                          fontWeight: compact && !selected
+                              ? FontWeight.w500
+                              : FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              )
+            : SizedBox(
+                width: size ?? 44,
+                height: targetSize,
+                child: Center(
+                  child: Icon(icon, size: resolvedIconSize),
+                ),
               ),
-            )
-          : SizedBox(
-              width: 44,
-              height: 44,
-              child: Center(
-                child: Icon(icon, size: large ? 20 : 18),
-              ),
-            ),
-    ),
-  );
+      ),
+    );
+  }
 }
 
 /// A native material behind Flutter content, reserved for floating panels.

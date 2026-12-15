@@ -264,8 +264,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
       child: DreamInternalPage(
         title: widget.id == null
             ? tr(en, 'Новый сон', 'New Dream')
-            : tr(en, 'Редактировать', 'Edit Dream'),
+            : tr(en, 'Редактирование', 'Edit Dream'),
         compact: true,
+        titleSize: 17,
         onBack: close,
         backLabel: tr(en, 'Закрыть, сохранив черновик', 'Close and keep draft'),
         actions: [
@@ -397,25 +398,38 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
           ),
           const SizedBox(height: Rhythm.l),
           SectionTitle(tr(en, 'Как ты себя чувствовал?', 'How did it feel?')),
-          SizedBox(
-            height: 68 + MediaQuery.textScalerOf(context).scale(24),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final m in Mood.values)
-                  MoodOrb(
-                    m,
-                    en: en,
-                    selected: mood == m,
-                    onTap: () {
-                      if (ref.read(settingsProvider)['haptics'] != 'false') {
-                        HapticFeedback.selectionClick();
-                      }
-                      change(() => mood = mood == m ? null : m);
-                    },
-                  ),
-              ],
-            ),
+          Builder(
+            builder: (context) {
+              final textScale =
+                  MediaQuery.textScalerOf(context).scale(12).clamp(12.0, 22.0) /
+                  12.0;
+              final slotWidth = 84.0 * textScale;
+              return SizedBox(
+                height: 76 + MediaQuery.textScalerOf(context).scale(26),
+                child: ListView(
+                  clipBehavior: Clip.none,
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  children: [
+                    for (final m in Mood.values)
+                      MoodOrb(
+                        m,
+                        en: en,
+                        size: 52,
+                        itemWidth: slotWidth,
+                        selected: mood == m,
+                        onTap: () {
+                          if (ref.read(settingsProvider)['haptics'] !=
+                              'false') {
+                            HapticFeedback.selectionClick();
+                          }
+                          change(() => mood = mood == m ? null : m);
+                        },
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
           const SizedBox(height: Rhythm.l),
           DreamGlassSurface(

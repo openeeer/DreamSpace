@@ -307,7 +307,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               MoodOrb(
                                                 mood,
                                                 en: en,
-                                                size: width > 600 ? 68 : 48,
+                                                size: width > 600 ? 64 : 48,
+                                                itemWidth:
+                                                    (width > 600 ? 94.0 : 78.0) *
+                                                    scale.clamp(1.0, 1.5),
                                                 onTap: () => context.go(
                                                   '/journal?mood=${mood.name}',
                                                 ),

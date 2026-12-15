@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -172,6 +173,121 @@ class _DreamTabBarState extends State<DreamTabBar> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Frosted floating stand-in for the native iOS 26 [UITabBar] shown inside
+/// [DreamShell] while a child route is sliding in or out, so the bottom menu is
+/// immediately visible underneath the dismissing page instead of popping in at
+/// the end of the transition.
+class DreamTabBarProxy extends StatelessWidget {
+  const DreamTabBarProxy({
+    super.key,
+    required this.index,
+    required this.labels,
+    required this.opaque,
+  });
+  final int index;
+  final List<String> labels;
+  final bool opaque;
+
+  @override
+  Widget build(BuildContext context) {
+    const icons = [
+      CupertinoIcons.house_fill,
+      CupertinoIcons.book_fill,
+      CupertinoIcons.map_fill,
+      CupertinoIcons.person_fill,
+    ];
+    final light = Theme.of(context).brightness == Brightness.light;
+    final solid = opaque || MediaQuery.highContrastOf(context);
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final activeFg = light ? const Color(0xff1b1730) : Colors.white;
+    final inactiveFg = light
+        ? const Color(0xff5a5572)
+        : Colors.white.withValues(alpha: .64);
+
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            18,
+            0,
+            18,
+            math.max(bottomInset - 10, 10),
+          ),
+          child: Container(
+            height: 60,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(30),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: light
+                    ? (solid
+                          ? const [Color(0xfff7f5fd), Color(0xffebe6f8)]
+                          : const [Color(0xe8ffffff), Color(0xdcece7fa)])
+                    : (solid
+                          ? const [Color(0xf4222745), Color(0xf4161a32)]
+                          : const [Color(0xd2262b4d), Color(0xcc151933)]),
+              ),
+              border: Border.all(
+                color: light
+                    ? const Color(0xff6652b8).withValues(alpha: .16)
+                    : Colors.white.withValues(alpha: .20),
+                width: .7,
+              ),
+            ),
+            child: Row(
+              children: [
+                for (var i = 0; i < labels.length; i++)
+                  Expanded(
+                    child: Container(
+                      decoration: i == index
+                          ? BoxDecoration(
+                              borderRadius: BorderRadius.circular(26),
+                              color: light
+                                  ? const Color(0xff6652b8).withValues(
+                                      alpha: .12,
+                                    )
+                                  : Colors.white.withValues(alpha: .16),
+                            )
+                          : null,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            icons[i % icons.length],
+                            size: 22,
+                            color: i == index ? activeFg : inactiveFg,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            labels[i],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              fontFamily: uiFont,
+                              fontSize: 10,
+                              fontWeight: i == index
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: i == index ? activeFg : inactiveFg,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

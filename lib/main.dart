@@ -329,11 +329,15 @@ class DreamShell extends ConsumerWidget {
     final labels = en
         ? ['Home', 'Journal', 'Map', 'Profile']
         : ['Главная', 'Дневник', 'Карта', 'Профиль'];
+    final opaque = ref.watch(settingsProvider)['opaque'] == 'true';
+    final reducedMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        ref.watch(settingsProvider)['animations'] == 'reduced';
     final secondary = ModalRoute.of(context)?.secondaryAnimation;
     final tabBar = DreamTabBar(
       index: shell.currentIndex,
       labels: labels,
-      opaque: ref.watch(settingsProvider)['opaque'] == 'true',
+      opaque: opaque,
       onSelected: (i) {
         if (ref.read(settingsProvider)['haptics'] != 'false') {
           HapticFeedback.selectionClick();
@@ -356,24 +360,21 @@ class DreamShell extends ConsumerWidget {
                 : usesNativeGlass
                 ? _NativeTabTransitionVisibility(
                     animation: secondary,
+                    reducedMotion: reducedMotion,
+                    proxy: DreamTabBarProxy(
+                      index: shell.currentIndex,
+                      labels: labels,
+                      opaque: opaque,
+                    ),
                     child: tabBar,
                   )
                 : AnimatedBuilder(
                     animation: secondary,
                     child: tabBar,
-                    builder: (context, child) {
-                      final t = secondary.value.clamp(0.0, 1.0);
-                      final slide = Curves.easeInCubic.transform(
-                        (t * 1.8).clamp(0.0, 1.0),
-                      );
-                      return IgnorePointer(
-                        ignoring: t > 0.01,
-                        child: Transform.translate(
-                          offset: Offset(0, slide * 130),
-                          child: child,
-                        ),
-                      );
-                    },
+                    builder: (context, child) => IgnorePointer(
+                      ignoring: secondary.value > 0.01,
+                      child: child,
+                    ),
                   ),
           ),
         ],
@@ -385,9 +386,13 @@ class DreamShell extends ConsumerWidget {
 class _NativeTabTransitionVisibility extends StatefulWidget {
   const _NativeTabTransitionVisibility({
     required this.animation,
+    required this.reducedMotion,
+    required this.proxy,
     required this.child,
   });
   final Animation<double> animation;
+  final bool reducedMotion;
+  final Widget proxy;
   final Widget child;
   @override
   State<_NativeTabTransitionVisibility> createState() =>
@@ -397,6 +402,7 @@ class _NativeTabTransitionVisibility extends StatefulWidget {
 class _NativeTabTransitionVisibilityState
     extends State<_NativeTabTransitionVisibility> {
   late bool _hidden = widget.animation.value > 0.0;
+  bool _fadingOutProxy = false;
 
   @override
   void initState() {
@@ -411,13 +417,22 @@ class _NativeTabTransitionVisibilityState
       oldWidget.animation.removeListener(_tick);
       widget.animation.addListener(_tick);
       _hidden = widget.animation.value > 0.0;
+      _fadingOutProxy = false;
     }
   }
 
   void _tick() {
     final next = widget.animation.value > 0.0;
     if (next == _hidden || !mounted) return;
-    setState(() => _hidden = next);
+    setState(() {
+      final wasHidden = _hidden;
+      _hidden = next;
+      if (next) {
+        _fadingOutProxy = false;
+      } else if (wasHidden && !widget.reducedMotion) {
+        _fadingOutProxy = true;
+      }
+    });
   }
 
   @override
@@ -427,8 +442,30 @@ class _NativeTabTransitionVisibilityState
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    ignoring: _hidden,
-    child: Offstage(offstage: _hidden, child: widget.child),
-  );
+  Widget build(BuildContext context) {
+    final keepProxy = _hidden || (_fadingOutProxy && !widget.reducedMotion);
+    return Stack(
+      alignment: Alignment.bottomCenter,
+      children: [
+        IgnorePointer(
+          ignoring: _hidden,
+          child: Offstage(offstage: _hidden, child: widget.child),
+        ),
+        if (keepProxy)
+          AnimatedOpacity(
+            opacity: _hidden ? 1.0 : 0.0,
+            duration: _hidden || widget.reducedMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 120),
+            curve: Curves.easeOut,
+            onEnd: () {
+              if (mounted && !_hidden && _fadingOutProxy) {
+                setState(() => _fadingOutProxy = false);
+              }
+            },
+            child: widget.proxy,
+          ),
+      ],
+    );
+  }
 }

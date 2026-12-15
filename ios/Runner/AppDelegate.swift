@@ -680,6 +680,15 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
       let large = config["large"] as? Bool ?? false
       let compact = config["compact"] as? Bool ?? false
       let showCheckmark = config["showCheckmark"] as? Bool ?? true
+      var customTint: UIColor?
+      if let argb = (config["tintColor"] as? NSNumber)?.uint32Value {
+        let a = CGFloat((argb >> 24) & 0xff) / 255.0
+        let r = CGFloat((argb >> 16) & 0xff) / 255.0
+        let g = CGFloat((argb >> 8) & 0xff) / 255.0
+        let b = CGFloat(argb & 0xff) / 255.0
+        customTint = UIColor(red: r, green: g, blue: b, alpha: a)
+      }
+      let customIconSize = (config["iconSize"] as? NSNumber)?.doubleValue
       if #available(iOS 15.0, *) {
         var appearance: UIButton.Configuration
         if !(config["glass"] as? Bool ?? true) {
@@ -692,7 +701,9 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
         appearance.cornerStyle = .capsule
         if prominent {
           appearance.baseForegroundColor = .white
-          appearance.baseBackgroundColor = large ? heroAccent : accent
+          appearance.baseBackgroundColor = customTint ?? (large ? heroAccent : accent)
+        } else if let customTint {
+          appearance.baseForegroundColor = customTint
         } else if selected {
           appearance.baseForegroundColor = dark
             ? UIColor(red: 0.78, green: 0.70, blue: 1.0, alpha: 1)
@@ -704,8 +715,10 @@ final class DreamNativeGlass: NSObject, FlutterPlatformView {
         appearance.image = symbol.flatMap { UIImage(systemName: $0) }
           ?? (selected && showCheckmark ? UIImage(systemName: "checkmark") : nil)
         appearance.imagePadding = large ? 10 : 8
+        let symbolPointSize = customIconSize.map { CGFloat($0) * min(scale, 1.3) }
+          ?? ((large ? 20 : 18) * min(scale, 1.5))
         appearance.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-          pointSize: (large ? 20 : 18) * min(scale, 1.5),
+          pointSize: symbolPointSize,
           weight: large ? .semibold : .medium
         )
         appearance.title = symbol == nil || (config["showIconLabel"] as? Bool ?? false) ? label : nil

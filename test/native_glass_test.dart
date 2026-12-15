@@ -549,46 +549,101 @@ void main() {
       final rootViewIds = views.keys.toSet();
       expect(rootViewIds.length, 1);
 
-      // Push a second screen with a native glass button using iOS CupertinoPageRoute.
+      // Push a second screen with a frosted surface + native glass button using
+      // iOS CupertinoPageRoute.
       Navigator.of(rootContext).push(
         dreamPageRoute(
           rootContext,
           Scaffold(
             body: Center(
-              child: NativeGlassButton(
-                label: 'Action',
-                prominent: true,
-                onPressed: () => detailTapped = true,
+              child: DreamGlassSurface(
+                child: NativeGlassButton(
+                  label: 'Action',
+                  prominent: true,
+                  onPressed: () => detailTapped = true,
+                ),
               ),
             ),
           ),
         ),
       );
 
-      // Mid-transition: incoming UiKitView is deferred so zero extra native
-      // glass views synchronize during the slide.
+      // Mid-transition: incoming UiKitViews are deferred, and both the surface
+      // panel and the button render frosted proxies immediately from frame 0.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 120));
       expect(
         views.map((k, v) => MapEntry(k, v['label'])),
         {rootViewIds.single: 'Open'},
       );
+      expect(find.byKey(const ValueKey('native-glass-proxy')), findsWidgets);
 
       // Once settled (CupertinoPageRoute is 500ms), the incoming screen mounts
-      // its native button and handles taps.
+      // its native surface + button and handles taps immediately.
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump();
       final detailIds = views.keys.toSet().difference(rootViewIds);
-      expect(detailIds.length, 1);
-      await nativeEvent(detailIds.single, 'change', true);
+      final actionId = detailIds.singleWhere(
+        (id) => views[id]!['kind'] == 'button',
+      );
+      expect(detailIds.length, 2);
+      await nativeEvent(actionId, 'change', true);
       expect(detailTapped, true);
+      // After the 140ms crossfade finishes, transition proxies unmount cleanly.
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byKey(const ValueKey('native-glass-proxy')), findsNothing);
 
       // Pop back and confirm the original root view kept its identity.
       Navigator.of(rootContext).pop();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(views.containsKey(rootViewIds.single), true);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
+    'Bottom tab bar stays visible via proxy while dismissing a pushed page on iOS',
+    (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      final repo = DreamRepository(db);
+      await tester.runAsync(repo.initialize);
+      final container = ProviderContainer(
+        overrides: [repositoryProvider.overrideWithValue(repo)],
+      );
+      addTearDown(container.dispose);
+      final router = createRouter(true);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: DreamSpaceApp(router: router),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 120)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      router.push('/settings');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Start popping back from Settings: DreamTabBarProxy must be visible
+      // immediately mid-transition instead of waiting until pop completes.
+      router.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.byType(DreamTabBarProxy), findsOneWidget);
+
+      // After transition and 120ms crossfade finish, proxy unmounts cleanly.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(DreamTabBarProxy), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
