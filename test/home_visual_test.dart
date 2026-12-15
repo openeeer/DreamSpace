@@ -48,7 +48,11 @@ void main() {
     final container = ProviderContainer(
       overrides: [repositoryProvider.overrideWithValue(repo)],
     );
-    container.read(settingsProvider.notifier).load({'animations': 'reduced'});
+    container.read(settingsProvider.notifier).load({
+      'animations': 'reduced',
+      'theme': 'dark',
+      'language': 'ru',
+    });
     final router = createRouter(true);
     final boundary = GlobalKey();
     tester.view.physicalSize = const Size(430, 932);
@@ -294,6 +298,7 @@ void main() {
     container.read(settingsProvider.notifier).load({
       'animations': 'reduced',
       'theme': 'light',
+      'language': 'ru',
     });
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

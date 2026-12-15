@@ -31,7 +31,7 @@ class _DreamProfileHeroState extends ConsumerState<DreamProfileHero>
         !TickerMode.valuesOf(context).enabled;
     if (!reduced && !motion.isAnimating) motion.repeat();
     if (reduced && motion.isAnimating) motion.stop();
-    final size = (MediaQuery.sizeOf(context).width * .46).clamp(148.0, 198.0);
+    final size = (MediaQuery.sizeOf(context).width * .36).clamp(124.0, 158.0);
     return IgnorePointer(
       child: ExcludeSemantics(
         child: Center(

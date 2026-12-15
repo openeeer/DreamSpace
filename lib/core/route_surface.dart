@@ -32,6 +32,24 @@ Page<void> dreamRoute(BuildContext context, GoRouterState state, Widget child) {
         );
 }
 
+/// Modal sheet / full-screen task presentation for creation, editing,
+/// voice dictation, and mid-flight processing flows (HIG Modality).
+Page<void> dreamModalRoute(
+  BuildContext context,
+  GoRouterState state,
+  Widget child,
+) {
+  final surface = dreamSurface(child);
+  return _isReducedMotion(context)
+      ? NoTransitionPage<void>(key: state.pageKey, child: surface)
+      : CupertinoPage<void>(
+          key: state.pageKey,
+          fullscreenDialog: true,
+          allowSnapshotting: false,
+          child: surface,
+        );
+}
+
 /// Imperative equivalent of [dreamRoute] for routes pushed via [Navigator].
 Route<void> dreamPageRoute(BuildContext context, Widget child) {
   final surface = dreamSurface(child);

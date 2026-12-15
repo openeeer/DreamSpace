@@ -35,6 +35,8 @@ class _ElementsScreenState extends State<ElementsScreen> {
         ),
         children: [
           DreamGlassSurface(
+            preset: DreamGlass.control,
+            radius: 26,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: TextField(
               onChanged: (v) => setState(() => query = v),
@@ -91,7 +93,9 @@ class _ElementsScreenState extends State<ElementsScreen> {
                             height: 36,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: Palette.lavender.withValues(alpha: .13),
+                              color: InternalStyle.accent(
+                                context,
+                              ).withValues(alpha: .14),
                             ),
                             child: Icon(
                               kind == ElementKind.symbol
@@ -100,20 +104,27 @@ class _ElementsScreenState extends State<ElementsScreen> {
                                   ? CupertinoIcons.location
                                   : CupertinoIcons.person,
                               size: 20,
-                              color: Palette.lavender,
+                              color: InternalStyle.accent(context),
                             ),
                           ),
                           const SizedBox(height: 12),
-                          Text(item.key.name, style: display(19)),
-                          const SizedBox(height: 9),
                           Text(
-                            '${item.value} ${tr(en, 'снов', 'dreams')}',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: Palette.secondary,
+                            item.key.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: display(18).copyWith(
+                              color: Theme.of(context).colorScheme.onSurface,
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 6),
+                          Text(
+                            dreamCount(item.value, en),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: InternalStyle.muted(context),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
                           Text(
                             dreams
                                 .where(
@@ -125,17 +136,24 @@ class _ElementsScreenState extends State<ElementsScreen> {
                                 .where((e) => e.id != item.key.id)
                                 .map((e) => e.name)
                                 .toSet()
-                                .take(3)
+                                .take(2)
                                 .join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 12,
                               height: 1.4,
                               color: InternalStyle.muted(context),
                             ),
                           ),
-                          const Align(
+                          const SizedBox(height: 8),
+                          Align(
                             alignment: Alignment.centerRight,
-                            child: Icon(CupertinoIcons.chevron_right, size: 16),
+                            child: Icon(
+                              CupertinoIcons.chevron_right,
+                              size: 15,
+                              color: InternalStyle.muted(context),
+                            ),
                           ),
                         ],
                       ),
@@ -222,15 +240,13 @@ class ElementDetailScreen extends ConsumerWidget {
                 await ref.read(repositoryProvider).renameElement(element, name);
               } catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        tr(
-                          en,
-                          'Такое имя уже существует. Выбери другое.',
-                          'This name already exists. Choose another.',
-                        ),
-                      ),
+                  await dreamNotice(
+                    context,
+                    tr(en, 'Имя занято', 'Name unavailable'),
+                    tr(
+                      en,
+                      'Такое имя уже существует. Выбери другое.',
+                      'This name already exists. Choose another.',
                     ),
                   );
                 }
@@ -247,23 +263,27 @@ class ElementDetailScreen extends ConsumerWidget {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    Palette.lavender.withValues(alpha: .4),
-                    Palette.surface,
+                    InternalStyle.accent(context).withValues(alpha: .35),
+                    Theme.of(context).brightness == Brightness.light
+                        ? const Color(0xfff1eefc)
+                        : Palette.surface,
                   ],
                 ),
               ),
-              child: const Icon(
+              child: Icon(
                 CupertinoIcons.sparkles,
                 size: 28,
-                color: Palette.lavender,
+                color: InternalStyle.accent(context),
               ),
             ),
           ),
           const SizedBox(height: 24),
           Center(
             child: Text(
-              '${dreams.length} ${tr(en, 'снов с этим образом', 'dreams with this element')}',
-              style: display(24),
+              dreamCount(dreams.length, en),
+              style: display(24).copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
           ),
           const SizedBox(height: 24),
@@ -282,8 +302,8 @@ class ElementDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 18),
                 Text(
                   tr(en, 'Связанные образы', 'Related elements'),
-                  style: const TextStyle(
-                    color: Palette.secondary,
+                  style: TextStyle(
+                    color: InternalStyle.muted(context),
                     fontSize: 13,
                   ),
                 ),

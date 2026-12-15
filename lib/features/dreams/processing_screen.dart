@@ -43,11 +43,11 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
     _retryQueued();
   }
 
-  /// Auto-advance to the finished dream once, then let the person browse.
+  /// Auto-advance to the finished dream after a calm settle window.
   void _maybeAutoAdvance(Dream dream) {
     if (navigated || dream.pendingProcessing) return;
     navigated = true;
-    Future<void>.delayed(const Duration(milliseconds: 600), () {
+    Future<void>.delayed(const Duration(milliseconds: 1800), () {
       if (mounted && context.mounted) {
         context.go('/dream/${dream.id}');
       }
@@ -108,6 +108,7 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
     return DreamInternalPage(
       title: tr(en, 'Сон обрабатывается', 'Processing dream'),
       compact: true,
+      modal: true,
       children: [
         _StagesCard(job: job, finished: finished, en: en),
         const SizedBox(height: Rhythm.section),
@@ -341,13 +342,14 @@ class _FieldRow extends StatelessWidget {
         children: [
           Expanded(child: Text(label, style: const TextStyle(fontSize: 15))),
           if (value == null)
-            SizedBox(
-              width: 70,
+            Container(
+              width: 72,
               height: 14,
-              child: DreamGlassSurface(
-                padding: EdgeInsets.zero,
-                radius: 7,
-                child: const SizedBox.expand(),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(7),
+                color: Theme.of(context).brightness == Brightness.light
+                    ? Colors.black.withValues(alpha: .08)
+                    : Colors.white.withValues(alpha: .10),
               ),
             )
           else ...[

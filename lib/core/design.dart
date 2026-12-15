@@ -19,9 +19,34 @@ abstract final class Palette {
       text = Color(0xfff4f1ff),
       secondary = Color(0xffbfc3e6),
       lavender = Color(0xffc0acff),
+      accentDeep = Color(0xff6b44d6),
+      accentDeepEnd = Color(0xff5232b5),
       blue = Color(0xff8fbeff),
       gold = Color(0xffe6bf88),
-      mint = Color(0xff9ad8cc);
+      mint = Color(0xff9ad8cc),
+      destructiveDark = Color(0xffff6b78),
+      destructiveLight = Color(0xffc71f37);
+}
+
+/// Shared concentric corner radius scale across all two-layer surfaces.
+abstract final class DreamRadius {
+  static const double card = 24.0;
+  static const double control = 22.0;
+  static const double sheet = 30.0;
+  static double inner(double outer, double padding) =>
+      math.max(8.0, outer - padding);
+}
+
+String dreamCount(int count, bool en) {
+  if (en) return '$count ${count == 1 ? 'dream' : 'dreams'}';
+  final last = count % 10, teen = count % 100;
+  return '$count ${teen >= 11 && teen <= 14
+      ? 'снов'
+      : last == 1
+      ? 'сон'
+      : last >= 2 && last <= 4
+      ? 'сна'
+      : 'снов'}';
 }
 
 /// Vertical rhythm on a 4/8 base grid. Sections of a screen separate by
@@ -55,13 +80,14 @@ TextStyle display(double size, {FontWeight? weight}) => TextStyle(
   fontWeight: weight ?? (size >= 24 ? FontWeight.w700 : FontWeight.w600),
   letterSpacing: size >= 24 ? -.55 : -.25,
 );
-Color moodColor(Mood? mood) => switch (mood) {
-  Mood.happy => Palette.gold,
-  Mood.peaceful => Palette.mint,
-  Mood.calm => Palette.blue,
-  Mood.romantic => const Color(0xffe6abc9),
-  Mood.scary || Mood.anxious => const Color(0xffed9aaa),
-  _ => Palette.lavender,
+Color moodColor(Mood? mood, {bool light = false}) => switch (mood) {
+  Mood.happy => light ? const Color(0xff965b0b) : Palette.gold,
+  Mood.peaceful => light ? const Color(0xff127362) : Palette.mint,
+  Mood.calm => light ? const Color(0xff1d5cb8) : Palette.blue,
+  Mood.romantic => light ? const Color(0xffa62f6a) : const Color(0xffe6abc9),
+  Mood.scary || Mood.anxious =>
+    light ? const Color(0xffb52842) : const Color(0xffed9aaa),
+  _ => light ? const Color(0xff5c3ec4) : Palette.lavender,
 };
 IconData moodIcon(Mood? mood) => switch (mood) {
   Mood.calm => CupertinoIcons.wind,
@@ -78,9 +104,13 @@ IconData moodIcon(Mood? mood) => switch (mood) {
 
 ThemeData dreamTheme({bool light = false}) {
   final scheme = ColorScheme.fromSeed(
-    seedColor: Palette.lavender,
+    seedColor: Palette.accentDeep,
     brightness: light ? Brightness.light : Brightness.dark,
     surface: light ? const Color(0xfff3f1fa) : Palette.surface,
+  ).copyWith(
+    onSurface: light ? const Color(0xff1d1b33) : Palette.text,
+    onSurfaceVariant: light ? const Color(0xff524e6b) : Palette.secondary,
+    primary: light ? const Color(0xff5c3ec4) : Palette.lavender,
   );
   return ThemeData(
     colorScheme: scheme,
@@ -92,12 +122,12 @@ ThemeData dreamTheme({bool light = false}) {
         .textTheme
         .apply(
           fontFamily: uiFont,
-          bodyColor: light ? const Color(0xff24233f) : Palette.text,
-          displayColor: light ? const Color(0xff24233f) : Palette.text,
+          bodyColor: light ? const Color(0xff1d1b33) : Palette.text,
+          displayColor: light ? const Color(0xff1d1b33) : Palette.text,
         ),
     cupertinoOverrideTheme: CupertinoThemeData(
       brightness: light ? Brightness.light : Brightness.dark,
-      primaryColor: light ? const Color(0xff5c48b8) : Palette.lavender,
+      primaryColor: light ? const Color(0xff5c3ec4) : Palette.lavender,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -495,22 +525,22 @@ class DreamButton extends ConsumerWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(30),
         gradient: const LinearGradient(
-          colors: [Color(0xff6652b8), Color(0xff4356aa)],
+          colors: [Palette.accentDeep, Palette.accentDeepEnd],
         ),
         border: Border.all(
-          color: Palette.lavender.withValues(alpha: .65),
+          color: Colors.white.withValues(alpha: .28),
           width: .8,
         ),
         boxShadow: [
           BoxShadow(
-            color: Palette.lavender.withValues(alpha: .17),
-            blurRadius: 23,
+            color: Palette.accentDeep.withValues(alpha: .28),
+            blurRadius: 20,
             spreadRadius: 1,
           ),
         ],
       ),
       child: CupertinoButton(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
         onPressed: busy
             ? null
             : onPressed == null
@@ -527,15 +557,15 @@ class DreamButton extends ConsumerWidget {
             if (busy)
               const CupertinoActivityIndicator(color: Colors.white)
             else
-              Icon(icon, color: Palette.text, size: 21),
-            const SizedBox(width: 12),
+              Icon(icon, color: Colors.white, size: 20),
+            const SizedBox(width: 10),
             Flexible(
               child: Text(
                 label,
                 style: const TextStyle(
-                  color: Palette.text,
+                  color: Colors.white,
                   fontSize: 15,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -636,13 +666,18 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final light = Theme.of(context).brightness == Brightness.light;
-    final linkColor = light ? const Color(0xff5c48b8) : Palette.lavender;
+    final linkColor = light ? const Color(0xff5c3ec4) : Palette.lavender;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
           Expanded(
-            child: Text(title, style: display(19, weight: FontWeight.w600)),
+            child: Text(
+              title,
+              style: display(19, weight: FontWeight.w600).copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
           ),
           if (action != null)
             CupertinoButton(
@@ -687,34 +722,34 @@ class DreamChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final light = Theme.of(context).brightness == Brightness.light;
-    final tint = color ?? (light ? const Color(0xff5c48b8) : Palette.lavender);
+    final tint = color ?? (light ? const Color(0xff5c3ec4) : Palette.lavender);
     final interactive = onTap != null;
     return Semantics(
       selected: selected,
       button: interactive,
       child: CupertinoButton(
         padding: EdgeInsets.zero,
-        minimumSize: Size(0, interactive ? 44 : 30),
+        minimumSize: Size(0, interactive ? 44 : 34),
         onPressed: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           padding: EdgeInsets.symmetric(
             horizontal: interactive ? 13 : 11,
-            vertical: interactive ? 9 : 6,
+            vertical: interactive ? 9 : 7,
           ),
           decoration: BoxDecoration(
             color: selected
-                ? tint.withValues(alpha: light ? .18 : .24)
+                ? tint.withValues(alpha: light ? .16 : .24)
                 : light
-                ? Colors.white.withValues(alpha: .72)
+                ? const Color(0xfff1eefc)
                 : Colors.white.withValues(alpha: .07),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: selected
-                  ? tint.withValues(alpha: .65)
+                  ? tint.withValues(alpha: .7)
                   : light
-                  ? tint.withValues(alpha: .18)
+                  ? tint.withValues(alpha: .22)
                   : Colors.white.withValues(alpha: .15),
               width: selected ? 1.0 : .7,
             ),
@@ -768,97 +803,64 @@ class MoodOrb extends StatelessWidget {
   final double? itemWidth;
   @override
   Widget build(BuildContext context) {
-    final color = moodColor(mood);
     final light = Theme.of(context).brightness == Brightness.light;
+    final color = moodColor(mood, light: light);
     final icon = moodIcon(mood);
-    final useNative = usesNativeGlass && onTap != null && nativeSymbol(icon) != null;
 
-    Widget orb;
-    if (useNative) {
-      orb = DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: selected ? .42 : .16),
-              blurRadius: selected ? 18 : 12,
-              spreadRadius: selected ? 1 : 0,
-            ),
-          ],
+    // Content-layer orb: clean tactile elevated circle without Liquid Glass
+    // to obey Apple's two-layer rule (no glass-on-glass inside content cards).
+    final orb = AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: selected
+              ? [color, Color.lerp(color, Colors.black, .22)!]
+              : light
+              ? [const Color(0xfff9f7ff), color.withValues(alpha: .16)]
+              : [
+                  color.withValues(alpha: .26),
+                  Palette.raised.withValues(alpha: .92),
+                ],
         ),
-        child: NativeGlassButton(
-          label: mood.label(en),
-          icon: icon,
-          selected: selected,
-          prominent: selected,
-          showCheckmark: false,
-          tintColor: color,
-          size: size,
-          onPressed: onTap,
+        border: Border.all(
+          color: selected
+              ? (light ? Colors.white : Colors.white.withValues(alpha: .85))
+              : color.withValues(alpha: light ? .38 : .52),
+          width: selected ? 1.6 : .9,
         ),
-      );
-    } else {
-      orb = AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: selected
-                ? [
-                    color.withValues(alpha: .90),
-                    color.withValues(alpha: .58),
-                  ]
-                : light
-                ? [
-                    Colors.white.withValues(alpha: .85),
-                    color.withValues(alpha: .16),
-                  ]
-                : [
-                    Colors.white.withValues(alpha: .18),
-                    color.withValues(alpha: .22),
-                    Palette.surface.withValues(alpha: .82),
-                  ],
-          ),
-          border: Border.all(
-            color: selected
-                ? Colors.white.withValues(alpha: .72)
-                : color.withValues(alpha: light ? .42 : .52),
-            width: selected ? 1.4 : .85,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: selected ? .38 : .16),
-              blurRadius: selected ? 18 : 12,
-            ),
-          ],
-        ),
-        child: Icon(
-          icon,
-          color: selected ? Colors.white : color,
-          size: size * .44,
-        ),
-      );
-    }
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: color.withValues(alpha: light ? .32 : .42),
+                  blurRadius: 14,
+                ),
+              ]
+            : null,
+      ),
+      child: Icon(icon, color: selected ? Colors.white : color, size: size * .44),
+    );
 
     final column = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         orb,
-        const SizedBox(height: 9),
+        const SizedBox(height: 8),
         Text(
           mood.label(en),
           textAlign: TextAlign.center,
           maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          softWrap: false,
+          overflow: TextOverflow.fade,
           style: TextStyle(
             fontFamily: uiFont,
-            fontSize: 11.5,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected
                 ? Theme.of(context).colorScheme.onSurface
                 : Theme.of(context).colorScheme.onSurfaceVariant,
@@ -867,18 +869,16 @@ class MoodOrb extends StatelessWidget {
       ],
     );
 
-    final body = itemWidth != null
-        ? SizedBox(
-            width: itemWidth,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-              child: column,
-            ),
-          )
-        : Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: column,
-          );
+    final body = ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: itemWidth ?? 88,
+        minHeight: 44,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: column,
+      ),
+    );
 
     return Semantics(
       button: onTap != null,
@@ -1187,50 +1187,60 @@ class EmptyDreams extends StatelessWidget {
   /// is going back to the journal, not recording a brand-new dream.
   final bool notFound;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 44),
-    child: Column(
-      children: [
-        const Icon(
-          CupertinoIcons.moon_stars,
-          size: 56,
-          color: Palette.lavender,
-        ),
-        const SizedBox(height: 22),
-        Text(
-          notFound
-              ? tr(en, 'Этот сон исчез', 'This dream is gone')
-              : search
-              ? tr(en, 'Ничего не найдено', 'No dreams found')
-              : tr(
-                  en,
-                  'Здесь начинается твоя вселенная',
-                  'Your universe starts here',
-                ),
-          textAlign: TextAlign.center,
-          style: display(26),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          notFound
-              ? tr(
-                  en,
-                  'Возможно, он был удалён. Остальные — в дневнике.',
-                  'It may have been deleted. The rest are in your journal.',
-                )
-              : search
-              ? tr(
-                  en,
-                  'Измени запрос или фильтры.',
-                  'Try another search or filter.',
-                )
-              : tr(
-                  en,
-                  'Сохрани хотя бы один образ из сна.',
-                  'Save even a small fragment of a dream.',
-                ),
-          textAlign: TextAlign.center,
-        ),
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    final accent = light ? const Color(0xff5c3ec4) : Palette.lavender;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 44),
+      child: Column(
+        children: [
+          Icon(
+            CupertinoIcons.moon_stars,
+            size: 56,
+            color: accent,
+          ),
+          const SizedBox(height: 22),
+          Text(
+            notFound
+                ? tr(en, 'Этот сон исчез', 'This dream is gone')
+                : search
+                ? tr(en, 'Ничего не найдено', 'No dreams found')
+                : tr(
+                    en,
+                    'Здесь начинается твоя вселенная',
+                    'Your universe starts here',
+                  ),
+            textAlign: TextAlign.center,
+            style: display(26).copyWith(
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            notFound
+                ? tr(
+                    en,
+                    'Возможно, он был удалён. Остальные — в дневнике.',
+                    'It may have been deleted. The rest are in your journal.',
+                  )
+                : search
+                ? tr(
+                    en,
+                    'Измени запрос или фильтры.',
+                    'Try another search or filter.',
+                  )
+                : tr(
+                    en,
+                    'Сохрани хотя бы один образ из сна.',
+                    'Save even a small fragment of a dream.',
+                  ),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 15,
+              height: 1.4,
+            ),
+          ),
         if (!search)
           Padding(
             padding: const EdgeInsets.only(top: 26),
@@ -1246,6 +1256,7 @@ class EmptyDreams extends StatelessWidget {
       ],
     ),
   );
+  }
 }
 
 class DreamsBuilder extends ConsumerWidget {

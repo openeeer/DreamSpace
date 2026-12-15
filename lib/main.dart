@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'core/asset_precache.dart';
 import 'core/design.dart';
+import 'core/internal_page.dart';
 import 'core/launch_screen.dart';
 import 'core/native_tab_bar.dart';
 import 'core/native_glass.dart';
@@ -102,18 +103,23 @@ Future<void> initializeReminders(
       );
     }
     if (reminders.openedFromNotification && settings['onboarded'] == 'true') {
-      router.go('/record');
+      router.go('/home');
+      router.push('/record');
     }
   } catch (e) {
     debugPrint('Reminder initialization: $e');
   }
 }
 
+final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+
 GoRouter createRouter(bool onboarded) => GoRouter(
+  navigatorKey: _rootNavigatorKey,
   initialLocation: onboarded ? '/home' : '/onboarding',
   routes: [
     GoRoute(
       path: '/onboarding',
+      parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) =>
           dreamRoute(context, state, const OnboardingScreen()),
     ),
@@ -155,6 +161,18 @@ GoRouter createRouter(bool onboarded) => GoRouter(
                 key: state.pageKey,
                 child: JournalScreen(mood: state.uri.queryParameters['mood']),
               ),
+              routes: [
+                GoRoute(
+                  path: 'calendar',
+                  pageBuilder: (context, state) =>
+                      dreamRoute(context, state, const CalendarScreen()),
+                ),
+              ],
+            ),
+            GoRoute(
+              path: '/calendar',
+              pageBuilder: (context, state) =>
+                  dreamRoute(context, state, const CalendarScreen()),
             ),
           ],
         ),
@@ -177,6 +195,49 @@ GoRouter createRouter(bool onboarded) => GoRouter(
                 key: state.pageKey,
                 child: const ProfileScreen(),
               ),
+              routes: [
+                GoRoute(
+                  path: 'calendar',
+                  pageBuilder: (context, state) =>
+                      dreamRoute(context, state, const CalendarScreen()),
+                ),
+              ],
+            ),
+            GoRoute(
+              path: '/characters',
+              pageBuilder: (context, state) =>
+                  dreamRoute(context, state, const CharactersScreen()),
+            ),
+            GoRoute(
+              path: '/characters/:id',
+              pageBuilder: (context, state) => dreamRoute(
+                context,
+                state,
+                CharacterDetailScreen(id: state.pathParameters['id']!),
+              ),
+            ),
+            GoRoute(
+              path: '/elements',
+              pageBuilder: (context, state) =>
+                  dreamRoute(context, state, const ElementsScreen()),
+            ),
+            GoRoute(
+              path: '/elements/:id',
+              pageBuilder: (context, state) => dreamRoute(
+                context,
+                state,
+                ElementDetailScreen(id: state.pathParameters['id']!),
+              ),
+            ),
+            GoRoute(
+              path: '/insights',
+              pageBuilder: (context, state) =>
+                  dreamRoute(context, state, const InsightsScreen()),
+            ),
+            GoRoute(
+              path: '/settings',
+              pageBuilder: (context, state) =>
+                  dreamRoute(context, state, const SettingsScreen()),
             ),
           ],
         ),
@@ -184,7 +245,8 @@ GoRouter createRouter(bool onboarded) => GoRouter(
     ),
     GoRoute(
       path: '/record',
-      pageBuilder: (context, state) => dreamRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) => dreamModalRoute(
         context,
         state,
         EditorScreen(
@@ -195,7 +257,8 @@ GoRouter createRouter(bool onboarded) => GoRouter(
     ),
     GoRoute(
       path: '/record/dictate',
-      pageBuilder: (context, state) => dreamRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) => dreamModalRoute(
         context,
         state,
         const DictationScreen(),
@@ -203,60 +266,21 @@ GoRouter createRouter(bool onboarded) => GoRouter(
     ),
     GoRoute(
       path: '/processing/:id',
-      pageBuilder: (context, state) => dreamRoute(
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) => dreamModalRoute(
         context,
         state,
         ProcessingScreen(dreamId: state.pathParameters['id']!),
       ),
     ),
     GoRoute(
-      path: '/characters',
-      pageBuilder: (context, state) =>
-          dreamRoute(context, state, const CharactersScreen()),
-    ),
-    GoRoute(
-      path: '/characters/:id',
-      pageBuilder: (context, state) => dreamRoute(
-        context,
-        state,
-        CharacterDetailScreen(id: state.pathParameters['id']!),
-      ),
-    ),
-    GoRoute(
       path: '/dream/:id',
+      parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) => dreamRoute(
         context,
         state,
         DetailScreen(id: state.pathParameters['id']!),
       ),
-    ),
-    GoRoute(
-      path: '/elements',
-      pageBuilder: (context, state) =>
-          dreamRoute(context, state, const ElementsScreen()),
-    ),
-    GoRoute(
-      path: '/elements/:id',
-      pageBuilder: (context, state) => dreamRoute(
-        context,
-        state,
-        ElementDetailScreen(id: state.pathParameters['id']!),
-      ),
-    ),
-    GoRoute(
-      path: '/insights',
-      pageBuilder: (context, state) =>
-          dreamRoute(context, state, const InsightsScreen()),
-    ),
-    GoRoute(
-      path: '/calendar',
-      pageBuilder: (context, state) =>
-          dreamRoute(context, state, const CalendarScreen()),
-    ),
-    GoRoute(
-      path: '/settings',
-      pageBuilder: (context, state) =>
-          dreamRoute(context, state, const SettingsScreen()),
     ),
   ],
 );
@@ -284,21 +308,21 @@ class _DreamSpaceAppState extends ConsumerState<DreamSpaceApp> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsProvider),
-        en = ref.watch(englishProvider);
+    final settings = ref.watch(settingsProvider);
+    final lang = settings['language'];
     return MaterialApp.router(
       title: 'DreamSpace',
       debugShowCheckedModeBanner: false,
       routerConfig: widget.router,
-      locale: Locale(en ? 'en' : 'ru'),
+      locale: lang != null ? Locale(lang) : null,
       supportedLocales: const [Locale('ru'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: dreamTheme(light: true),
       darkTheme: dreamTheme(),
       themeMode: switch (settings['theme']) {
         'light' => ThemeMode.light,
-        'system' => ThemeMode.system,
-        _ => ThemeMode.dark,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
       },
       builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
         value: Theme.of(context).brightness == Brightness.dark
@@ -345,39 +369,42 @@ class DreamShell extends ConsumerWidget {
         shell.goBranch(i, initialLocation: i == shell.currentIndex);
       },
     );
-    return Scaffold(
-      body: Stack(
-        children: [
-          shell,
-          Positioned(
-            left: usesNativeGlass ? 0 : 22,
-            right: usesNativeGlass ? 0 : 22,
-            bottom: usesNativeGlass
-                ? 0
-                : MediaQuery.viewPaddingOf(context).bottom + 10,
-            child: secondary == null
-                ? tabBar
-                : usesNativeGlass
-                ? _NativeTabTransitionVisibility(
-                    animation: secondary,
-                    reducedMotion: reducedMotion,
-                    proxy: DreamTabBarProxy(
-                      index: shell.currentIndex,
-                      labels: labels,
-                      opaque: opaque,
+    return DreamTabBarScope(
+      visible: true,
+      child: Scaffold(
+        body: Stack(
+          children: [
+            shell,
+            Positioned(
+              left: usesNativeGlass ? 0 : 22,
+              right: usesNativeGlass ? 0 : 22,
+              bottom: usesNativeGlass
+                  ? 0
+                  : MediaQuery.viewPaddingOf(context).bottom + 10,
+              child: secondary == null
+                  ? tabBar
+                  : usesNativeGlass
+                  ? _NativeTabTransitionVisibility(
+                      animation: secondary,
+                      reducedMotion: reducedMotion,
+                      proxy: DreamTabBarProxy(
+                        index: shell.currentIndex,
+                        labels: labels,
+                        opaque: opaque,
+                      ),
+                      child: tabBar,
+                    )
+                  : AnimatedBuilder(
+                      animation: secondary,
+                      child: tabBar,
+                      builder: (context, child) => IgnorePointer(
+                        ignoring: secondary.value > 0.01,
+                        child: child,
+                      ),
                     ),
-                    child: tabBar,
-                  )
-                : AnimatedBuilder(
-                    animation: secondary,
-                    child: tabBar,
-                    builder: (context, child) => IgnorePointer(
-                      ignoring: secondary.value > 0.01,
-                      child: child,
-                    ),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

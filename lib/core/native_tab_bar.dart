@@ -273,7 +273,7 @@ class DreamTabBarProxy extends StatelessWidget {
                             textScaler: TextScaler.noScaling,
                             style: TextStyle(
                               fontFamily: uiFont,
-                              fontSize: 10,
+                              fontSize: 11,
                               fontWeight: i == index
                                   ? FontWeight.w600
                                   : FontWeight.w500,

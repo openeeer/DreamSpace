@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/design.dart';
+import '../../core/internal_page.dart';
 import '../../data/providers.dart';
 import '../../models/dream.dart';
 import '../dreams/journal_components.dart';
@@ -354,12 +355,14 @@ class _MapScreenState extends ConsumerState<MapScreen>
                       Expanded(
                         child: Text(
                           tr(en, 'Вселенная снов', 'Dream Universe'),
-                          style: display(28),
+                          style: display(28).copyWith(
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
                         ),
                       ),
                       JournalIconButton(
                         label: tr(en, 'Меню карты', 'Map menu'),
-                        icon: CupertinoIcons.line_horizontal_3,
+                        icon: CupertinoIcons.ellipsis,
                         onPressed: () => menu(en),
                       ),
                     ],
@@ -384,7 +387,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                         Expanded(
                           child: TextField(
                             controller: search,
-                            style: const TextStyle(fontSize: 14),
+                            style: const TextStyle(fontSize: 15),
                             keyboardAppearance: Theme.of(context).brightness,
                             textInputAction: TextInputAction.search,
                             onTapOutside: (_) =>
@@ -419,6 +422,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                 en,
                                 'Найти сон во вселенной',
                                 'Find a dream',
+                              ),
+                              hintStyle: TextStyle(
+                                fontSize: 15,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                               ),
                               filled: false,
                               border: InputBorder.none,
@@ -489,11 +498,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                               for (var i = 0; i < items.length; i++) ...[
                                 if (i > 0) const SizedBox(width: 8),
                                 Expanded(
-                                  flex: items[i].$1.length + 3,
-                                  child: JournalFilter(
+                                  flex: items[i].$1.length + 7,
+                                  child: _MapFilterPill(
                                     label: items[i].$1,
                                     selected: items[i].$2,
-                                    expand: true,
                                     onTap: items[i].$3,
                                   ),
                                 ),
@@ -626,7 +634,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                           ),
                                           for (final d in dreams)
                                             Positioned(
-                                              left: positions[d.id]!.dx - 64,
+                                              left: positions[d.id]!.dx - 76,
                                               top: positions[d.id]!.dy - 36,
                                               child: Semantics(
                                                 button: true,
@@ -666,7 +674,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                                               milliseconds: 180,
                                                             ),
                                                       child: SizedBox(
-                                                        width: 128,
+                                                        width: 152,
                                                         child: Column(
                                                           children: [
                                                             Container(
@@ -808,7 +816,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                                                   fontFamily:
                                                                       uiFont,
                                                                   fontSize:
-                                                                      12.5,
+                                                                      15,
                                                                   fontWeight:
                                                                       selected ==
                                                                           d.id
@@ -1147,4 +1155,97 @@ class UniverseConnections extends CustomPainter {
       old.selected != selected ||
       old.matched != matched ||
       old.textScale != textScale;
+}
+
+class _MapFilterPill extends ConsumerWidget {
+  const _MapFilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (usesNativeGlass) {
+      return SizedBox(
+        width: double.infinity,
+        child: NativeGlassButton(
+          label: label,
+          selected: selected,
+          prominent: false,
+          compact: true,
+          showCheckmark: true,
+          onPressed: () {
+            if (ref.read(settingsProvider)['haptics'] != 'false') {
+              HapticFeedback.selectionClick();
+            }
+            onTap();
+          },
+        ),
+      );
+    }
+    final light = Theme.of(context).brightness == Brightness.light;
+    final accent = InternalStyle.accent(context);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: CupertinoButton(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(44, 44),
+        onPressed: () {
+          if (ref.read(settingsProvider)['haptics'] != 'false') {
+            HapticFeedback.selectionClick();
+          }
+          onTap();
+        },
+        child: Container(
+          width: double.infinity,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            color: light
+                ? Colors.white.withValues(alpha: selected ? .92 : .55)
+                : Colors.white.withValues(alpha: selected ? .13 : .05),
+            border: Border.all(
+              color: selected
+                  ? accent.withValues(alpha: .72)
+                  : light
+                  ? accent.withValues(alpha: .16)
+                  : Colors.white.withValues(alpha: .14),
+              width: selected ? 1.0 : .7,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                Icon(CupertinoIcons.checkmark, size: 11, color: accent),
+                const SizedBox(width: 3),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: uiFont,
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected
+                        ? Theme.of(context).colorScheme.onSurface
+                        : InternalStyle.muted(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

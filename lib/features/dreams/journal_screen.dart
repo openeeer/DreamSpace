@@ -233,14 +233,14 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 ),
               ),
             Positioned(
-              top: MediaQuery.paddingOf(context).top - 8,
-              right: 45,
-              width: 200,
-              height: 120,
+              top: MediaQuery.paddingOf(context).top - 10,
+              right: 12,
+              width: 190,
+              height: 112,
               child: IgnorePointer(
                 child: ExcludeSemantics(
                   child: Opacity(
-                    opacity: light ? .2 : .55,
+                    opacity: light ? .16 : .42,
                     child: Stack(
                       children: [
                         const Positioned(
@@ -276,7 +276,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
                     Rhythm.gutter,
-                    MediaQuery.paddingOf(context).top + 20,
+                    MediaQuery.paddingOf(context).top + 18,
                     Rhythm.gutter,
                     0,
                   ),
@@ -291,45 +291,29 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                                 MediaQuery.sizeOf(context).width < 360
                                     ? 28
                                     : 32,
-                              ).copyWith(height: 1.05),
-                            ),
-                          ),
-                          JournalGlass(
-                            radius: 27,
-                            child: JournalIconButton(
-                              label: tr(en, 'Календарь', 'Calendar'),
-                              icon: CupertinoIcons.calendar,
-                              onPressed: () {
-                                haptic();
-                                context.push('/calendar');
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: Rhythm.s),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Palette.lavender.withValues(
-                                    alpha: .24,
-                                  ),
-                                  blurRadius: 18,
-                                ),
-                              ],
-                            ),
-                            child: JournalGlass(
-                              radius: 27,
-                              accent: true,
-                              child: JournalIconButton(
-                                label: tr(en, 'Записать сон', 'Record Dream'),
-                                icon: CupertinoIcons.plus,
-                                onPressed: () {
-                                  haptic();
-                                  context.push('/record');
-                                },
+                              ).copyWith(
+                                height: 1.05,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
+                          ),
+                          JournalIconButton(
+                            label: tr(en, 'Календарь', 'Calendar'),
+                            icon: CupertinoIcons.calendar,
+                            onPressed: () {
+                              haptic();
+                              context.push('/journal/calendar');
+                            },
+                          ),
+                          const SizedBox(width: Rhythm.s),
+                          JournalIconButton(
+                            label: tr(en, 'Записать сон', 'Record Dream'),
+                            icon: CupertinoIcons.plus,
+                            prominent: true,
+                            onPressed: () {
+                              haptic();
+                              context.push('/record');
+                            },
                           ),
                         ],
                       ),
@@ -341,11 +325,11 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                           'Memories from the other side of night',
                         ),
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 14,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      const SizedBox(height: Rhythm.section),
+                      const SizedBox(height: Rhythm.l),
                       JournalGlass(
                         radius: 26,
                         floating: true,
@@ -367,7 +351,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                             Expanded(
                               child: TextField(
                                 controller: search,
-                                style: const TextStyle(fontSize: 13),
+                                style: const TextStyle(fontSize: 15),
                                 keyboardAppearance: Theme.of(
                                   context,
                                 ).brightness,
@@ -384,7 +368,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                                     'Search dreams, places, symbols...',
                                   ),
                                   hintStyle: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 15,
                                     color: Theme.of(
                                       context,
                                     ).colorScheme.onSurfaceVariant,
@@ -394,7 +378,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                                   enabledBorder: InputBorder.none,
                                   focusedBorder: InputBorder.none,
                                   contentPadding: const EdgeInsets.symmetric(
-                                    vertical: 15,
+                                    vertical: 14,
                                   ),
                                 ),
                               ),
@@ -426,45 +410,23 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                     ],
                   ),
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Rhythm.gutter,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final titles = labels(en);
-                        Widget row(List<int> indices) => Row(
-                          children: [
-                            for (var j = 0; j < indices.length; j++) ...[
-                              if (j > 0) const SizedBox(width: 8),
-                              Expanded(
-                                flex: titles[indices[j]].length + 3,
-                                child: JournalFilter(
-                                  label: titles[indices[j]],
-                                  selected: filter == indices[j],
-                                  expand: true,
-                                  onTap: () =>
-                                      setState(() => filter = indices[j]),
-                                ),
-                              ),
-                            ],
-                          ],
-                        );
-                        final wide =
-                            constraints.maxWidth >= 560 &&
-                            MediaQuery.textScalerOf(context).scale(13) <= 16;
-                        if (wide) {
-                          return row(const [0, 1, 2, 3, 4]);
-                        }
-                        return Column(
-                          children: [
-                            row(const [0, 1, 2]),
-                            const SizedBox(height: 8),
-                            row(const [3, 4]),
-                          ],
-                        );
-                      },
+                SliverToBoxAdapter(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Rhythm.gutter,
+                    ),
+                    child: Row(
+                      children: [
+                        for (var j = 0; j < 5; j++) ...[
+                          if (j > 0) const SizedBox(width: 8),
+                          JournalFilter(
+                            label: labels(en)[j],
+                            selected: filter == j,
+                            onTap: () => setState(() => filter = j),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),

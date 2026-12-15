@@ -29,6 +29,8 @@ void main() {
     container.read(settingsProvider.notifier).load({
       'animations': 'reduced',
       'onboarded': 'true',
+      'theme': 'dark',
+      'language': 'ru',
     });
     final router = createRouter(true);
     await tester.pumpWidget(
@@ -45,7 +47,7 @@ void main() {
       EnginePhase.sendSemanticsUpdate,
       const Duration(seconds: 10),
     );
-    expect(find.text('DreamSpace'), findsOneWidget);
+    expect(find.text('Сегодня'), findsOneWidget);
     expect(find.text('Лунная библиотека'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Дневник'));
@@ -72,7 +74,11 @@ void main() {
     expect(find.byKey(const ValueKey('map-reset')).hitTestable(), findsNothing);
     expect(viewer.transformationController!.value, initialCamera);
     // Exercise a real animated route rather than only its settled final frame.
-    container.read(settingsProvider.notifier).load({'animations': 'full'});
+    container.read(settingsProvider.notifier).load({
+      'animations': 'full',
+      'theme': 'dark',
+      'language': 'ru',
+    });
     router.push('/dream/demo-0');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
@@ -103,7 +109,11 @@ void main() {
     expect(find.text('Лунная библиотека').hitTestable(), findsOneWidget);
     router.pop();
     await tester.pump(const Duration(seconds: 1));
-    container.read(settingsProvider.notifier).load({'animations': 'reduced'});
+    container.read(settingsProvider.notifier).load({
+      'animations': 'reduced',
+      'theme': 'dark',
+      'language': 'ru',
+    });
     router.push('/record');
     await tester.pump();
     await tester.runAsync(
@@ -120,12 +130,14 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 1200)),
-    );
-    await tester.pump(const Duration(seconds: 2));
+    // Allow the calm 1800ms processing settle timer + route transition to finish.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pump(const Duration(milliseconds: 1000));
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1200)),
     );
     await tester.pump(const Duration(seconds: 2));
     for (var i = 0; i < 6; i++) {
@@ -143,9 +155,9 @@ void main() {
     expect(find.text('Что тебе приснилось?'), findsNothing);
     router.push('/settings');
     await tester.pumpAndSettle();
-    await tester.runAsync(() => tester.tap(find.text('English')));
+    expect(find.text('Настройки'), findsOneWidget);
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      () => container.read(settingsProvider.notifier).set('language', 'en'),
     );
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);

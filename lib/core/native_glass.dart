@@ -335,8 +335,8 @@ class _GlassTransitionProxy extends StatelessWidget {
                         tint.withValues(alpha: .76),
                       ]
                     : large
-                    ? const [Color(0xf28765ed), Color(0xf26b4ed6)]
-                    : const [Color(0xf07a5dd9), Color(0xf06348c2)],
+                    ? const [Color(0xf26b44d6), Color(0xf25232b5)]
+                    : const [Color(0xf06b44d6), Color(0xf05232b5)],
               )
             : LinearGradient(
                 begin: Alignment.topLeft,

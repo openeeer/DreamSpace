@@ -28,7 +28,11 @@ void main() {
     final container = ProviderContainer(
       overrides: [repositoryProvider.overrideWithValue(repo)],
     );
-    container.read(settingsProvider.notifier).load({'onboarded': 'true'});
+    container.read(settingsProvider.notifier).load({
+      'onboarded': 'true',
+      'theme': 'dark',
+      'language': 'ru',
+    });
     final router = createRouter(true);
     Future<void> frame() async {
       await tester.pump();
@@ -75,12 +79,12 @@ void main() {
       const Duration(milliseconds: 400),
     );
     await frame();
-    expect(find.text('DreamSpace'), findsOneWidget);
+    expect(find.text('Сегодня'), findsOneWidget);
     await tester.tap(find.text('Лунная библиотека').first);
     await frame();
     await tester.tap(find.byIcon(CupertinoIcons.back));
     await frame();
-    expect(find.text('DreamSpace'), findsOneWidget);
+    expect(find.text('Сегодня'), findsOneWidget);
     await tester.tap(find.text('Дневник').last);
     await frame();
     await tester.longPress(find.byType(DreamJournalCard).first);
@@ -93,7 +97,7 @@ void main() {
       ('Дневник', 'Поиск снов, мест, символов...'),
       ('Карта', 'Вселенная снов'),
       ('Профиль', 'Мой мир'),
-      ('Главная', 'DreamSpace'),
+      ('Главная', 'Сегодня'),
       ('Дневник', 'Поиск снов, мест, символов...'),
     ]) {
       await tester.tap(find.text(label).last);

@@ -266,43 +266,11 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
             ? tr(en, 'Новый сон', 'New Dream')
             : tr(en, 'Редактирование', 'Edit Dream'),
         compact: true,
+        modal: true,
         titleSize: 17,
         onBack: close,
         backLabel: tr(en, 'Закрыть, сохранив черновик', 'Close and keep draft'),
         actions: [
-          DreamGlassAction(
-            label: tr(en, 'Удалить черновик', 'Discard draft'),
-            icon: CupertinoIcons.trash,
-            onPressed: busy
-                ? null
-                : () async {
-                    if (!await confirm(
-                      context,
-                      en,
-                      tr(en, 'Удалить черновик?', 'Discard draft?'),
-                      tr(
-                        en,
-                        'Несохранённый текст будет удалён.',
-                        'Unsaved text will be removed.',
-                      ),
-                    )) {
-                      return;
-                    }
-                    debounce?.cancel();
-                    await pending;
-                    await ref.read(repositoryProvider).clearDraft();
-                    if (!mounted) return;
-                    setState(() => saved = true);
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!mounted) return;
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/home');
-                      }
-                    });
-                  },
-          ),
           DreamGlassAction(
             label: tr(en, 'Готово', 'Done'),
             prominent: true,
@@ -312,15 +280,86 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
         children: [
           if (restored)
             Padding(
-              padding: const EdgeInsets.only(bottom: 18),
-              child: Text(
-                tr(en, 'Черновик восстановлен', 'Draft restored'),
-                style: const TextStyle(color: Palette.mint, fontSize: 13),
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr(en, 'Черновик восстановлен', 'Draft restored'),
+                      style: TextStyle(
+                        color: Theme.of(context).brightness == Brightness.light
+                            ? const Color(0xff127362)
+                            : Palette.mint,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  Tooltip(
+                    message: tr(en, 'Удалить черновик', 'Discard draft'),
+                    child: CupertinoButton(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      minimumSize: const Size(44, 44),
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              if (!await confirm(
+                                context,
+                                en,
+                                tr(en, 'Удалить черновик?', 'Discard draft?'),
+                                tr(
+                                  en,
+                                  'Несохранённый текст будет удалён.',
+                                  'Unsaved text will be removed.',
+                                ),
+                              )) {
+                                return;
+                              }
+                              debounce?.cancel();
+                              await pending;
+                              await ref.read(repositoryProvider).clearDraft();
+                              if (!mounted) return;
+                              setState(() => saved = true);
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (!mounted) return;
+                                if (context.canPop()) {
+                                  context.pop();
+                                } else {
+                                  context.go('/home');
+                                }
+                              });
+                            },
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            CupertinoIcons.trash,
+                            size: 16,
+                            color: InternalStyle.destructive(context),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            tr(en, 'Очистить', 'Discard'),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: InternalStyle.destructive(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           Text(
             tr(en, 'Что тебе приснилось?', 'What did you dream about?'),
-            style: display(25),
+            style: display(25).copyWith(
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           ),
           const SizedBox(height: Rhythm.m),
           Text(
@@ -329,7 +368,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
               'Начни с любого образа. Остальное вспомнится.',
               'Start with a single image. The rest will follow.',
             ),
-            style: const TextStyle(color: Palette.secondary, height: 1.5),
+            style: TextStyle(color: InternalStyle.muted(context), height: 1.5),
           ),
           const SizedBox(height: Rhythm.section),
           DreamGlassSurface(
@@ -403,7 +442,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
               final textScale =
                   MediaQuery.textScalerOf(context).scale(12).clamp(12.0, 22.0) /
                   12.0;
-              final slotWidth = 84.0 * textScale;
+              final slotWidth = 94.0 * textScale;
               return SizedBox(
                 height: 76 + MediaQuery.textScalerOf(context).scale(26),
                 child: ListView(
@@ -516,7 +555,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
                 'Необязательно — поможет заметить закономерности',
                 'Optional — helps spot patterns over time',
               ),
-              style: const TextStyle(fontSize: 12, color: Palette.secondary),
+              style: TextStyle(fontSize: 13, color: InternalStyle.muted(context)),
             ),
             const SizedBox(height: Rhythm.s),
             Wrap(
@@ -672,16 +711,9 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
                         'Не удалось сохранить. Текст остался здесь — попробуй ещё раз.',
                         'Could not save. Your text is still here — please retry.',
                       ),
-                style: const TextStyle(color: Color(0xfff29ba9)),
+                style: TextStyle(color: InternalStyle.destructive(context)),
               ),
             ),
-          const SizedBox(height: Rhythm.section),
-          DreamButton(
-            label: tr(en, 'Сохранить сон', 'Save Dream'),
-            icon: CupertinoIcons.sparkles,
-            busy: busy,
-            onPressed: body.text.trim().isEmpty ? null : _save,
-          ),
         ],
       ),
     );
@@ -731,7 +763,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
               message: tr(en, 'Сбросить', 'Reset'),
               child: CupertinoButton(
                 padding: EdgeInsets.zero,
-                minimumSize: const Size(36, 36),
+                minimumSize: const Size(44, 44),
                 onPressed: () => onChanged(null),
                 child: Icon(
                   CupertinoIcons.xmark_circle_fill,

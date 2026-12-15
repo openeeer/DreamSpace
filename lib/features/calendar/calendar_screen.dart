@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,11 +20,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   @override
   Widget build(BuildContext context) => DreamsBuilder(
     builder: (dreams, en) {
+      final light = Theme.of(context).brightness == Brightness.light;
       final offset = month.weekday - 1,
           days = DateTime(month.year, month.month + 1, 0).day;
       final entries = dreams
           .where((d) => dateKey(d.date) == dateKey(selected))
           .toList();
+      final textExtra = math.max(
+        0.0,
+        MediaQuery.textScalerOf(context).scale(14) - 14.0,
+      );
       return DreamInternalPage(
         title: tr(en, 'Календарь', 'Calendar'),
         subtitle: tr(
@@ -31,9 +37,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           'Каждая ночь — часть твоей истории',
           'Every night is part of your story',
         ),
+        actions: [
+          DreamGlassAction(
+            label: tr(en, 'Сегодня', 'Today'),
+            onPressed: () => setState(() {
+              selected = DateTime.now();
+              month = DateTime(selected.year, selected.month);
+            }),
+          ),
+        ],
         children: [
           DreamGlassSurface(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
             child: Column(
               children: [
                 Row(
@@ -49,7 +64,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       child: Text(
                         DateFormat('LLLL yyyy', en ? 'en' : 'ru').format(month),
                         textAlign: TextAlign.center,
-                        style: display(20),
+                        style: display(19).copyWith(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
                       ),
                     ),
                     DreamGlassAction(
@@ -61,7 +78,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     for (final d
@@ -72,23 +89,24 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         child: Text(
                           d,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Palette.secondary,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: InternalStyle.muted(context),
                           ),
                         ),
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 GridView.builder(
+                  padding: EdgeInsets.zero,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: ((days + offset) / 7).ceil() * 7,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 7,
-                    mainAxisExtent:
-                        48 + MediaQuery.textScalerOf(context).scale(22),
+                    mainAxisExtent: 46 + textExtra,
                   ),
                   itemBuilder: (context, i) {
                     final day = i - offset + 1;
@@ -103,85 +121,103 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                   ),
                             )
                             .toList();
+                    final isSelected = dateKey(date) == dateKey(selected);
                     return Semantics(
                       button: true,
                       label: '${formatDate(date, en)}, ${items.length}',
-                      selected: dateKey(date) == dateKey(selected),
+                      selected: isSelected,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
                           dreamSelection(ref);
                           setState(() => selected = date);
                         },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(24),
-                            border: dateKey(date) == dateKey(selected)
-                                ? Border.all(
-                                    color: InternalStyle.accent(
-                                      context,
-                                    ).withValues(alpha: .65),
-                                  )
-                                : null,
-                            color: dateKey(date) == dateKey(selected)
-                                ? Palette.lavender.withValues(alpha: .23)
-                                : null,
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text('$day'),
-                              const SizedBox(height: 5),
-                              Row(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 34 + textExtra * .6,
+                              height: 34 + textExtra * .6,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: isSelected
+                                    ? Border.all(
+                                        color: InternalStyle.accent(context),
+                                        width: 1.2,
+                                      )
+                                    : null,
+                                color: isSelected
+                                    ? Palette.accentDeep.withValues(
+                                        alpha: light ? .18 : .42,
+                                      )
+                                    : null,
+                              ),
+                              child: Text(
+                                '$day',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            SizedBox(
+                              height: 6,
+                              child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   for (final d in items.take(3))
                                     Container(
-                                      width: 4,
-                                      height: 4,
+                                      width: 4.5,
+                                      height: 4.5,
                                       margin: const EdgeInsets.symmetric(
                                         horizontal: 1,
                                       ),
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
-                                        color: moodColor(d.mood),
+                                        color: moodColor(d.mood, light: light),
                                       ),
                                     ),
                                   if (items.length > 3)
-                                    const Text(
+                                    Text(
                                       '+',
                                       textScaler: TextScaler.noScaling,
-                                      style: TextStyle(fontSize: 9),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        height: .7,
+                                        color: InternalStyle.muted(context),
+                                      ),
                                     ),
                                 ],
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     );
                   },
                 ),
-                TextButton(
-                  onPressed: () => setState(() {
-                    selected = DateTime.now();
-                    month = DateTime(selected.year, selected.month);
-                  }),
-                  child: Text(tr(en, 'Сегодня', 'Today')),
-                ),
               ],
             ),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
           SectionTitle(formatDate(selected, en)),
           if (entries.isEmpty)
             Padding(
-              padding: const EdgeInsets.only(bottom: 24),
+              padding: const EdgeInsets.only(bottom: 18),
               child: Text(
                 tr(
                   en,
                   'В эту ночь ещё нет записей.',
                   'No dreams recorded for this night.',
+                ),
+                style: TextStyle(
+                  fontSize: 15,
+                  color: InternalStyle.muted(context),
                 ),
               ),
             ),

@@ -114,38 +114,38 @@ class ProfileScreen extends ConsumerWidget {
                                 ProfileHandwritten(en: en),
                               ],
                             ),
-                            const SizedBox(height: Rhythm.m),
+                            const SizedBox(height: Rhythm.s),
                             const DreamProfileHero(),
                             Text(
                               tr(en, 'Исследователь снов', 'Dream Explorer'),
                               textAlign: TextAlign.center,
-                              style: display(23).copyWith(height: 1.2),
-                            ),
-                            const SizedBox(height: Rhythm.s),
-                            Text(
-                              joined == null
-                                  ? 'DreamSpace'
-                                  : '${tr(en, 'В DreamSpace с', 'Dreamer since')} ${formatDate(joined, en)}',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12,
-                                letterSpacing: 1,
-                                height: 1.4,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
+                              style: display(22).copyWith(
+                                height: 1.2,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
                             ),
-                            const SizedBox(height: Rhythm.section),
+                            const SizedBox(height: Rhythm.xs),
+                            Text(
+                              joined == null
+                                  ? dreamCount(dreams.length, en)
+                                  : '${tr(en, 'В дневнике с', 'Journaling since')} ${formatDate(joined, en)}',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.35,
+                                color: InternalStyle.muted(context),
+                              ),
+                            ),
+                            const SizedBox(height: Rhythm.l),
                             DreamStatsPanel(
                               total: dreams.length,
                               streak: stats.streak,
                               lucid: stats.lucid,
                               en: en,
                             ),
-                            const SizedBox(height: Rhythm.l),
+                            const SizedBox(height: Rhythm.m),
                             DreamProfileMenu(en: en),
-                            const SizedBox(height: Rhythm.section),
+                            const SizedBox(height: Rhythm.l),
                             DreamPrivacyQuote(en: en),
                           ],
                         ),
@@ -174,18 +174,15 @@ class DreamGlassIconButton extends ConsumerWidget {
   const DreamGlassIconButton({super.key, required this.en});
   final bool en;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => JournalGlass(
-    radius: 28,
-    child: JournalIconButton(
-      label: tr(en, 'Настройки', 'Settings'),
-      icon: CupertinoIcons.gear,
-      onPressed: () {
-        if (ref.read(settingsProvider)['haptics'] != 'false') {
-          HapticFeedback.selectionClick();
-        }
-        context.push('/settings');
-      },
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => JournalIconButton(
+    label: tr(en, 'Настройки', 'Settings'),
+    icon: CupertinoIcons.gear,
+    onPressed: () {
+      if (ref.read(settingsProvider)['haptics'] != 'false') {
+        HapticFeedback.selectionClick();
+      }
+      context.push('/settings');
+    },
   );
 }
 
@@ -200,66 +197,71 @@ class DreamStatsPanel extends StatelessWidget {
   final int total, streak, lucid;
   final bool en;
   @override
-  Widget build(BuildContext context) => JournalGlass(
-    radius: ProfileStyle.panelRadius,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 6),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: VerticalDivider(
-                    width: 1,
-                    thickness: .7,
-                    color: ProfileStyle.divider,
-                  ),
-                ),
-              Expanded(
-                child: Semantics(
-                  label: [
-                    tr(en, '$total записанных снов', '$total recorded dreams'),
-                    tr(en, '$streak дней подряд', '$streak day streak'),
-                    tr(en, '$lucid осознанных сна', '$lucid lucid dreams'),
-                  ][i],
-                  excludeSemantics: true,
-                  child: Column(
-                    children: [
-                      Icon(
-                        [
-                          CupertinoIcons.sparkles,
-                          CupertinoIcons.leaf_arrow_circlepath,
-                          CupertinoIcons.cloud,
-                        ][i],
-                        size: 18,
-                        color: Palette.lavender,
-                      ),
-                      const SizedBox(height: 5),
-                      Text('${[total, streak, lucid][i]}', style: display(26)),
-                      const SizedBox(height: 5),
-                       Text(
-                         [
-                           tr(en, 'снов', 'dreams'),
-                           tr(en, 'дней подряд', 'day streak'),
-                           tr(en, 'осознанных', 'lucid'),
-                         ][i],
-                         textAlign: TextAlign.center,
-                         style: TextStyle(
-                           fontSize: 11,
-                           height: 1.3,
-                           color: Theme.of(context).colorScheme.onSurfaceVariant,
-                         ),
-                       ),
-                    ],
-                  ),
+  Widget build(BuildContext context) => DreamGlassSurface(
+    radius: DreamRadius.card,
+    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+    child: IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < 3; i++) ...[
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: VerticalDivider(
+                  width: 1,
+                  thickness: .7,
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? Colors.black.withValues(alpha: .08)
+                      : ProfileStyle.divider,
                 ),
               ),
-            ],
+            Expanded(
+              child: Semantics(
+                label: [
+                  tr(en, '$total записанных снов', '$total recorded dreams'),
+                  tr(en, '$streak дней подряд', '$streak day streak'),
+                  tr(en, '$lucid осознанных сна', '$lucid lucid dreams'),
+                ][i],
+                excludeSemantics: true,
+                child: Column(
+                  children: [
+                    Icon(
+                      [
+                        CupertinoIcons.sparkles,
+                        CupertinoIcons.leaf_arrow_circlepath,
+                        CupertinoIcons.cloud,
+                      ][i],
+                      size: 18,
+                      color: InternalStyle.accent(context),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      '${[total, streak, lucid][i]}',
+                      style: display(24).copyWith(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        tr(en, 'снов', 'dreams'),
+                        tr(en, 'дней подряд', 'day streak'),
+                        tr(en, 'осознанных', 'lucid'),
+                      ][i],
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.3,
+                        color: InternalStyle.muted(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     ),
   );
@@ -304,7 +306,7 @@ class DreamProfileMenu extends StatelessWidget {
         CupertinoIcons.calendar,
         tr(en, 'Календарь снов', 'Dream Calendar'),
         tr(en, 'История по дням', 'Your history, day by day'),
-        '/calendar',
+        '/profile/calendar',
         Palette.gold,
       ),
       (
@@ -315,32 +317,30 @@ class DreamProfileMenu extends StatelessWidget {
         const Color(0xff9c8bf5),
       ),
     ];
-    return JournalGlass(
-      radius: ProfileStyle.panelRadius,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-        child: Column(
-          children: [
-            for (var i = 0; i < items.length; i++) ...[
-              if (i > 0)
-                Divider(
-                  height: .5,
-                  thickness: .5,
-                  indent: 44,
-                  color: Theme.of(context).brightness == Brightness.light
-                      ? Colors.black.withValues(alpha: .08)
-                      : Colors.white.withValues(alpha: .10),
-                ),
-              DreamProfileMenuItem(
-                icon: items[i].$1,
-                title: items[i].$2,
-                subtitle: items[i].$3,
-                path: items[i].$4,
-                iconColor: items[i].$5,
+    return DreamGlassSurface(
+      radius: DreamRadius.card,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: .5,
+                thickness: .5,
+                indent: 44,
+                color: Theme.of(context).brightness == Brightness.light
+                    ? Colors.black.withValues(alpha: .08)
+                    : Colors.white.withValues(alpha: .10),
               ),
-            ],
+            DreamProfileMenuItem(
+              icon: items[i].$1,
+              title: items[i].$2,
+              subtitle: items[i].$3,
+              path: items[i].$4,
+              iconColor: items[i].$5,
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

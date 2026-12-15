@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -98,86 +99,90 @@ class _DictationScreenState extends ConsumerState<DictationScreen> {
       value: SystemUiOverlayStyle.light,
       child: CupertinoPageScaffold(
         backgroundColor: const Color(0xff05081a),
-        child: SafeArea(
-          child: Column(
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: CupertinoButton(
-                  onPressed: () => context.pop(),
-                  child: Icon(
-                    CupertinoIcons.xmark,
-                    color: const Color(0xff8b86ad),
-                    size: 22,
-                    semanticLabel: tr(en, 'Закрыть', 'Close'),
-                  ),
-                ),
-              ),
-              const Spacer(),
-              // Pulse ring around the record button while recording.
-              Semantics(
-                button: true,
-                label: recording
-                    ? tr(en, 'Остановить запись', 'Stop recording')
-                    : tr(en, 'Начать запись', 'Start recording'),
-                enabled: !sending,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: sending ? null : toggle,
-                  child: _RecordOrb(
-                    recording: recording,
-                    elapsed: elapsed,
-                    sending: sending,
-                    en: en,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Rhythm.section)
-                    .add(const EdgeInsets.only(bottom: Rhythm.xl)),
-                child: Column(
-                  children: [
-                    Text(
-                      sending
-                          ? tr(en, 'Уходит на сервер…', 'Sending to server…')
-                          : recording
-                          ? tr(
-                              en,
-                              'Говори спокойно — я слышу тебя',
-                              'Speak softly — I can hear you',
-                            )
-                          : tr(
-                              en,
-                              'Нажми и расскажи сон,\nкак только проснёшься',
-                              'Tap and tell your dream\nas soon as you wake',
-                            ),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        height: 1.5,
-                        color: Color(0xffa8a3c9),
-                      ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: DreamGlassAction(
+                      label: tr(en, 'Закрыть', 'Close'),
+                      icon: CupertinoIcons.xmark,
+                      onPressed: () => context.pop(),
                     ),
-                    if (!sending) ...[
-                      const SizedBox(height: Rhythm.m),
+                  ),
+                ),
+                const Spacer(),
+                // Pulse ring around the record button while recording.
+                Semantics(
+                  button: true,
+                  label: recording
+                      ? tr(en, 'Остановить запись', 'Stop recording')
+                      : tr(en, 'Начать запись', 'Start recording'),
+                  enabled: !sending,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: sending ? null : toggle,
+                    child: _RecordOrb(
+                      recording: recording,
+                      elapsed: elapsed,
+                      sending: sending,
+                      en: en,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Rhythm.section)
+                      .add(const EdgeInsets.only(bottom: Rhythm.xl)),
+                  child: Column(
+                    children: [
                       Text(
-                        tr(
-                          en,
-                          'Расшифровка появится в черновике — сможешь поправить',
-                          'The transcript lands in a draft — you can edit it',
-                        ),
+                        sending
+                            ? tr(en, 'Уходит на сервер…', 'Sending to server…')
+                            : recording
+                            ? tr(
+                                en,
+                                'Говори спокойно — я слышу тебя',
+                                'Speak softly — I can hear you',
+                              )
+                            : tr(
+                                en,
+                                'Нажми и расскажи сон,\nкак только проснёшься',
+                                'Tap and tell your dream\nas soon as you wake',
+                              ),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xff6d688f),
+                        style: TextStyle(
+                          fontFamily: uiFont,
+                          fontSize: 16,
+                          height: 1.45,
+                          color: const Color(0xffd2cef0),
                         ),
                       ),
+                      if (!sending) ...[
+                        const SizedBox(height: Rhythm.m),
+                        Text(
+                          tr(
+                            en,
+                            'Расшифровка появится в черновике — сможешь поправить',
+                            'The transcript lands in a draft — you can edit it',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: uiFont,
+                            fontSize: 13,
+                            color: const Color(0xff9c96bf),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

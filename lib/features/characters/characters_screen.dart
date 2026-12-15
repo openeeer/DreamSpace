@@ -40,7 +40,15 @@ class CharactersScreen extends ConsumerWidget {
                     'Characters appear once you mark them in dreams',
                   ),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: InternalStyle.muted(context)),
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: InternalStyle.muted(context),
+                  ),
+                ),
+                const SizedBox(height: Rhythm.l),
+                DreamButton(
+                  label: tr(en, 'Записать сон', 'Record Dream'),
+                  onPressed: () => context.push('/record'),
                 ),
               ],
             ),
@@ -87,9 +95,9 @@ class _CharacterTile extends ConsumerWidget {
                   Text(
                     stats == null
                         ? (character.relation ?? '')
-                        : '${stats.appearances} ${journalCount(stats.appearances, en)} · ${formatDate(stats.lastSeen, en)}',
+                        : '${journalCount(stats.appearances, en)} · ${formatDate(stats.lastSeen, en)}',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 13,
                       color: InternalStyle.muted(context),
                     ),
                   ),
@@ -189,7 +197,7 @@ class _CharacterDetailScreenState extends ConsumerState<CharacterDetailScreen> {
                     Text(
                       appearances.isEmpty
                           ? tr(en, 'Ещё не встречался', 'Not seen yet')
-                          : '${appearances.length} ${journalCount(appearances.length, en)}',
+                          : journalCount(appearances.length, en),
                       style: display(22),
                     ),
                     if (appearances.isNotEmpty)
@@ -342,9 +350,9 @@ class _TogetherWith extends ConsumerWidget {
                       const SizedBox(width: Rhythm.m),
                       Expanded(child: Text(related[i].$1.name)),
                       Text(
-                        '${related[i].$2} ${journalCount(related[i].$2, en)}',
+                        journalCount(related[i].$2, en),
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 12.5,
                           color: InternalStyle.muted(context),
                         ),
                       ),

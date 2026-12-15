@@ -113,8 +113,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 8, 16, 0),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Expanded(child: Text('DreamSpace', style: display(22))),
                       if (usesNativeGlass)
                         NativeGlassButton(
                           label: tr(en, 'Пропустить', 'Skip'),
@@ -128,7 +128,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             tr(en, 'Пропустить', 'Skip'),
                             style: TextStyle(
                               fontFamily: uiFont,
-                              fontSize: 14,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
                               color: muted,
                             ),
                           ),
@@ -279,76 +280,75 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                             padding: const EdgeInsets.only(bottom: Rhythm.m),
                             child: Text(error!, textAlign: TextAlign.center),
                           ),
-                        SizedBox(
-                          width: double.infinity,
-                          child: usesNativeGlass
-                              ? NativeGlassButton(
-                                  label: page == 2
-                                      ? tr(
-                                          en,
-                                          'Открыть DreamSpace',
-                                          'Open DreamSpace',
-                                        )
-                                      : tr(en, 'Продолжить', 'Continue'),
-                                  prominent: true,
-                                  busy: saving,
-                                  onPressed: saving
-                                      ? null
-                                      : () => advance(reduced),
-                                )
-                              : CupertinoButton(
-                                  color: light
-                                      ? const Color(0xff6652b8)
-                                      : Palette.lavender,
-                                  borderRadius: BorderRadius.circular(22),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 22,
-                                    vertical: 18,
-                                  ),
-                                  onPressed: saving
-                                      ? null
-                                      : () => advance(reduced),
-                                  child: saving
-                                      ? const CupertinoActivityIndicator()
-                                      : Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Flexible(
-                                              child: Text(
-                                                page == 2
-                                                    ? tr(
-                                                        en,
-                                                        'Открыть DreamSpace',
-                                                        'Open DreamSpace',
-                                                      )
-                                                    : tr(
-                                                        en,
-                                                        'Продолжить',
-                                                        'Continue',
-                                                      ),
-                                                textAlign: TextAlign.center,
-                                                style: TextStyle(
-                                                  fontFamily: uiFont,
-                                                  fontSize: 17,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: light
-                                                      ? Colors.white
-                                                      : Palette.night,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 320),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: usesNativeGlass
+                                ? NativeGlassButton(
+                                    label: page == 2
+                                        ? tr(
+                                            en,
+                                            'Открыть DreamSpace',
+                                            'Open DreamSpace',
+                                          )
+                                        : tr(en, 'Продолжить', 'Continue'),
+                                    prominent: true,
+                                    busy: saving,
+                                    onPressed: saving
+                                        ? null
+                                        : () => advance(reduced),
+                                  )
+                                : CupertinoButton(
+                                    color: Palette.accentDeep,
+                                    borderRadius: BorderRadius.circular(28),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 22,
+                                      vertical: 16,
+                                    ),
+                                    onPressed: saving
+                                        ? null
+                                        : () => advance(reduced),
+                                    child: saving
+                                        ? const CupertinoActivityIndicator(
+                                            color: Colors.white,
+                                          )
+                                        : Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  page == 2
+                                                      ? tr(
+                                                          en,
+                                                          'Открыть DreamSpace',
+                                                          'Open DreamSpace',
+                                                        )
+                                                      : tr(
+                                                          en,
+                                                          'Продолжить',
+                                                          'Continue',
+                                                        ),
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(
+                                                    fontFamily: uiFont,
+                                                    fontSize: 16.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Colors.white,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
                                             const SizedBox(width: 12),
-                                            Icon(
+                                            const Icon(
                                               CupertinoIcons.arrow_right,
                                               size: 19,
-                                              color: light
-                                                  ? Colors.white
-                                                  : Palette.night,
+                                              color: Colors.white,
                                             ),
                                           ],
                                         ),
                                 ),
+                          ),
                         ),
                       ],
                     ),

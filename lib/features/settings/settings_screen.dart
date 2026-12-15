@@ -131,59 +131,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         DreamSettingsSection(
-          children: [
-            DreamSettingsRow(
-              icon: CupertinoIcons.globe,
-              iconColor: Palette.blue,
-              title: tr(en, 'Язык приложения', 'App language'),
-              subtitle: tr(
-                en,
-                'Выбери удобный язык',
-                'Choose your preferred language',
-              ),
-              child: DreamSegmentedControl<String>(
-                value: en ? 'en' : 'ru',
-                options: const {'ru': 'Русский', 'en': 'English'},
-                onChanged: working
-                    ? null
-                    : (v) => run(() async {
-                        await controller.set('language', v);
-                        if (settings['reminder'] == 'true') {
-                          await reminders.schedule(
-                            hour,
-                            minute,
-                            en: v == 'en',
-                            request: false,
-                          );
-                        }
-                      }),
-              ),
-            ),
-            DreamSettingsRow(
-              icon: CupertinoIcons.wand_stars,
-              iconColor: Palette.lavender,
-              title: tr(en, 'Оформление', 'Appearance'),
-              subtitle: tr(
-                en,
-                'Выбери атмосферу приложения',
-                'Choose the atmosphere of your app',
-              ),
-              child: DreamSegmentedControl<String>(
-                value: settings['theme'] ?? 'dark',
-                options: {
-                  'dark': tr(en, 'Полночь', 'Midnight'),
-                  'light': tr(en, 'Туман', 'Mist'),
-                  'system': tr(en, 'Системное', 'System'),
-                },
-                onChanged: working
-                    ? null
-                    : (v) => run(() => controller.set('theme', v)),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: Rhythm.section),
-        DreamSettingsSection(
           title: tr(en, 'Утренний ритуал', 'Morning ritual'),
           icon: CupertinoIcons.sunrise,
           children: [
@@ -280,32 +227,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           icon: CupertinoIcons.sparkles,
           children: [
             toggle(
-              CupertinoIcons.sparkles,
-              tr(en, 'Анимации', 'Animations'),
-              tr(
-                en,
-                'Учитывает системное уменьшение движения',
-                'Respects system Reduce Motion',
-              ),
-              settings['animations'] != 'reduced',
-              (v) => run(
-                () => controller.set('animations', v ? 'full' : 'reduced'),
-              ),
-              iconColor: Palette.mint,
-            ),
-            toggle(
-              CupertinoIcons.layers,
-              tr(en, 'Плотные поверхности', 'Reduce transparency'),
-              tr(
-                en,
-                'Более выраженные карточки и элементы',
-                'More defined cards and controls',
-              ),
-              settings['opaque'] == 'true',
-              (v) => run(() => controller.set('opaque', '$v')),
-              iconColor: Palette.mint,
-            ),
-            toggle(
               CupertinoIcons.hand_draw,
               tr(en, 'Тактильный отклик', 'Haptics'),
               tr(
@@ -386,26 +307,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               onTap: working ? null : () => export(true),
             ),
+          ],
+        ),
+        const SizedBox(height: Rhythm.section),
+        DreamSettingsSection(
+          title: tr(en, 'Очистка данных', 'Reset data'),
+          icon: CupertinoIcons.trash,
+          children: [
             DreamSettingsRow(
               icon: CupertinoIcons.moon,
-              iconColor: Palette.gold,
               title: tr(en, 'Удалить примеры снов', 'Remove sample dreams'),
-              trailing: Icon(
-                CupertinoIcons.chevron_forward,
-                size: 14,
-                color: InternalStyle.muted(context),
-              ),
+              destructive: true,
               onTap: working ? null : () => clear(true),
             ),
             DreamSettingsRow(
               icon: CupertinoIcons.trash,
-              iconColor: const Color(0xffed9aaa),
               title: tr(en, 'Удалить все сны', 'Delete all dreams'),
-              trailing: Icon(
-                CupertinoIcons.chevron_forward,
-                size: 14,
-                color: InternalStyle.muted(context),
-              ),
+              destructive: true,
               onTap: working ? null : () => clear(false),
             ),
           ],

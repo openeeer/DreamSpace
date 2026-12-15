@@ -162,7 +162,11 @@ void main() {
         overrides: [repositoryProvider.overrideWithValue(repo)],
       );
       addTearDown(container.dispose);
-      container.read(settingsProvider.notifier).load({'animations': 'reduced'});
+      container.read(settingsProvider.notifier).load({
+        'animations': 'reduced',
+        'theme': 'dark',
+        'language': 'ru',
+      });
       final router = createRouter(true);
       addTearDown(router.dispose);
       await tester.pumpWidget(
@@ -416,19 +420,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Header must render visually at the top while being painted *after*
-      // the scroll view (VerticalDirection.up) so UIKit keeps it above
-      // scrolled PlatformViews.
+      // Floating header renders at top and stays above the scroll view in Stack
+      // paint/hit-test order so scrolled content glides underneath cleanly.
       final headerRect = tester.getRect(find.byType(DreamInternalHeader));
       final scrollRect = tester.getRect(find.byType(CustomScrollView));
-      expect(headerRect.bottom, lessThanOrEqualTo(scrollRect.top + 0.5));
-      final column = tester.widget<Column>(
-        find.ancestor(
-          of: find.byType(CustomScrollView),
-          matching: find.byType(Column),
-        ).first,
-      );
-      expect(column.verticalDirection, VerticalDirection.up);
+      expect(headerRect.top, greaterThanOrEqualTo(scrollRect.top - 0.5));
+      expect(headerRect.top, lessThan(80));
 
       // Scroll content up past the header and verify Back still works.
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
@@ -557,6 +554,7 @@ void main() {
           Scaffold(
             body: Center(
               child: DreamGlassSurface(
+                preset: DreamGlass.modal,
                 child: NativeGlassButton(
                   label: 'Action',
                   prominent: true,
@@ -628,12 +626,12 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
 
-      router.push('/settings');
+      router.push('/dream/demo-0');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Start popping back from Settings: DreamTabBarProxy must be visible
+      // Start popping back from a root-pushed page: DreamTabBarProxy must be visible
       // immediately mid-transition instead of waiting until pop completes.
       router.pop();
       await tester.pump();

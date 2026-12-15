@@ -7,10 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/asset_precache.dart';
 import '../../core/design.dart';
+import '../../core/internal_page.dart';
 import '../../core/native_glass.dart';
+import '../../core/route_surface.dart';
 import '../../data/providers.dart';
 import '../../models/dream.dart';
 import '../dream_map/map_screen.dart';
+import '../insights/insights_screen.dart';
 
 abstract final class HomeStyle {
   static const ink = Color(0xff080e29);
@@ -120,43 +123,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'DreamSpace',
-                                        style: display(
-                                          width < 370 ? 28 : 32,
-                                        ).copyWith(letterSpacing: -1.5),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    _Glass(
-                                      padding: EdgeInsets.zero,
-                                      radius: 30,
-                                      child: CupertinoButton(
-                                        padding: const EdgeInsets.all(12),
-                                        onPressed: () {
-                                          if (ref.read(
-                                                settingsProvider,
-                                              )['haptics'] !=
-                                              'false') {
-                                            HapticFeedback.selectionClick();
-                                          }
-                                          context.go('/profile');
-                                        },
-                                        child: Icon(
-                                          CupertinoIcons.moon_fill,
-                                          size: 21,
-                                          color: light
-                                              ? Theme.of(
-                                                  context,
-                                                ).colorScheme.primary
-                                              : Palette.lavender,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                Text(
+                                  tr(en, 'Сегодня', 'Today'),
+                                  style: display(
+                                    width < 370 ? 28 : 34,
+                                  ).copyWith(
+                                    letterSpacing: -1.1,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
+                                  ),
                                 ),
                                 const SizedBox(height: Rhythm.s),
                                 Text(
@@ -167,14 +143,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   ),
                                   style: TextStyle(
                                     fontSize: 15,
-                                    color: light
-                                        ? Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface
-                                        : HomeStyle.muted,
+                                    color: InternalStyle.muted(context),
                                   ),
                                 ),
-                                SizedBox(height: width * .1),
+                                SizedBox(height: width * .08),
                               ],
                             ),
                           ),
@@ -240,7 +212,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 decoration: BoxDecoration(
                                                   borderRadius:
                                                       BorderRadius.circular(4),
-                                                  color: Palette.lavender
+                                                  color: InternalStyle.accent(context)
                                                       .withValues(
                                                         alpha: page == i
                                                             ? 1
@@ -255,9 +227,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   ],
                                 ),
                               ),
-                            _RecordButton(en: en),
-                            const SizedBox(height: 10),
-                            _DictateButton(en: en),
+                            if (width >= 360 && scale <= 1.25)
+                              Row(
+                                children: [
+                                  Expanded(child: _RecordButton(en: en)),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: _DictateButton(en: en)),
+                                ],
+                              )
+                            else ...[
+                              _RecordButton(en: en),
+                              const SizedBox(height: 10),
+                              _DictateButton(en: en),
+                            ],
                             const SizedBox(height: Rhythm.s),
                             Text(
                               tr(
@@ -266,9 +248,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 'Every dream matters',
                               ),
                               textAlign: TextAlign.center,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Palette.secondary,
+                                color: InternalStyle.muted(context),
                               ),
                             ),
                           ],
@@ -279,7 +261,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 _Heading(
                                   tr(en, 'Настроение снов', 'Dream moods'),
                                   en: en,
-                                  onTap: () => context.push('/insights'),
+                                  onTap: () => Navigator.of(
+                                    context,
+                                    rootNavigator: true,
+                                  ).push(
+                                    dreamPageRoute(
+                                      context,
+                                      const InsightsScreen(),
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(height: Rhythm.m),
                                 SingleChildScrollView(
@@ -300,7 +290,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       ])
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
-                                            horizontal: 3,
+                                            horizontal: 4,
                                           ),
                                           child: Column(
                                             children: [
@@ -309,7 +299,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 en: en,
                                                 size: width > 600 ? 64 : 48,
                                                 itemWidth:
-                                                    (width > 600 ? 94.0 : 78.0) *
+                                                    (width > 600 ? 104.0 : 94.0) *
                                                     scale.clamp(1.0, 1.5),
                                                 onTap: () => context.go(
                                                   '/journal?mood=${mood.name}',
@@ -317,9 +307,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               ),
                                               Text(
                                                 '${dreams.where((d) => d.mood == mood).length}',
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: Palette.secondary,
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: InternalStyle.muted(
+                                                    context,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -354,13 +347,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
+                                        Text(
                                         '“',
                                         style: TextStyle(
                                           fontFamily: uiFont,
                                           fontWeight: FontWeight.w600,
                                           fontSize: 28,
-                                          color: Palette.lavender,
+                                          color: InternalStyle.accent(context),
                                         ),
                                       ),
                                       const SizedBox(width: 12),
@@ -374,6 +367,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                           style: display(15).copyWith(
                                             fontStyle: FontStyle.italic,
                                             height: 1.6,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurface,
                                           ),
                                         ),
                                       ),
@@ -511,88 +507,49 @@ class _Glass extends ConsumerWidget {
   const _Glass({
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.radius = 24,
+    this.radius = DreamRadius.card,
   });
   final Widget child;
   final EdgeInsets padding;
   final double radius;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (usesNativeGlass && child is CupertinoButton) {
-      final button = child as CupertinoButton;
-      return NativeGlassButton(
-        label: tr(ref.watch(englishProvider), 'Мой мир', 'My world'),
-        icon: CupertinoIcons.moon_fill,
-        onPressed: button.onPressed,
-      );
-    }
-    final opaque =
-        ref.watch(settingsProvider)['opaque'] == 'true' ||
-        MediaQuery.highContrastOf(context);
     final light = Theme.of(context).brightness == Brightness.light;
-    final useRealGlass = usesNativeGlass && !opaque;
     final border = BorderRadius.circular(radius);
-    final surface = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: border,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: light
+    return DefaultTextStyle.merge(
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurface,
+        fontFamily: uiFont,
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: border,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: light
+                ? const [Color(0xf7ffffff), Color(0xf2f4f0fc)]
+                : const [Color(0xeb191e3e), Color(0xf010142c)],
+          ),
+          border: Border.all(
+            color: light
+                ? InternalStyle.accent(context).withValues(alpha: .12)
+                : Colors.white.withValues(alpha: .11),
+            width: .65,
+          ),
+          boxShadow: light
               ? [
-                  Colors.white.withValues(
-                    alpha: opaque
-                        ? .98
-                        : useRealGlass
-                        ? .32
-                        : .78,
-                  ),
-                  const Color(0xffe9e4f7).withValues(
-                    alpha: opaque
-                        ? .96
-                        : useRealGlass
-                        ? .22
-                        : .68,
+                  BoxShadow(
+                    color: const Color(0xff231b4a).withValues(alpha: .05),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6),
                   ),
                 ]
-              : [
-                  Colors.white.withValues(
-                    alpha: opaque
-                        ? .10
-                        : useRealGlass
-                        ? .06
-                        : .09,
-                  ),
-                  (opaque ? Palette.surface : const Color(0xff101634))
-                      .withValues(
-                        alpha: opaque
-                            ? .98
-                            : useRealGlass
-                            ? .22
-                            : .66,
-                      ),
-                ],
+              : null,
         ),
-        border: Border.all(
-          color: light
-              ? const Color(0xff6652b8).withValues(alpha: opaque ? .4 : .14)
-              : Colors.white.withValues(alpha: opaque ? .22 : .16),
-          width: .65,
-        ),
+        padding: padding,
+        child: child,
       ),
-      child: Padding(padding: padding, child: child),
-    );
-    if (useRealGlass) {
-      return NativeGlassBackdrop(radius: radius, child: surface);
-    }
-    return ClipRRect(
-      borderRadius: border,
-      child: opaque
-          ? surface
-          : BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              child: surface,
-            ),
     );
   }
 }
@@ -604,12 +561,16 @@ class _Heading extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final light = Theme.of(context).brightness == Brightness.light;
-    final linkColor = light ? const Color(0xff5c48b8) : Palette.lavender;
+    final linkColor = InternalStyle.accent(context);
     return Row(
       children: [
         Expanded(
-          child: Text(title, style: display(19, weight: FontWeight.w600)),
+          child: Text(
+            title,
+            style: display(19, weight: FontWeight.w600).copyWith(
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
         ),
         CupertinoButton(
           padding: const EdgeInsets.only(left: 10),
@@ -842,7 +803,6 @@ class _RecordButtonState extends ConsumerState<_RecordButton>
                     icon: CupertinoIcons.plus_circle_fill,
                     showIconLabel: true,
                     prominent: true,
-                    large: true,
                     onPressed: _openEditor,
                   ),
                 )
@@ -850,22 +810,21 @@ class _RecordButtonState extends ConsumerState<_RecordButton>
                   label: tr(en, 'Записать сон', 'Record Dream'),
                   onPressed: _openEditor,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(30),
+                    borderRadius: BorderRadius.circular(28),
                     child: Container(
-                      constraints: const BoxConstraints(minHeight: 58),
+                      constraints: const BoxConstraints(minHeight: 50),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(30),
+                        borderRadius: BorderRadius.circular(28),
                         gradient: const LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            Color(0xee9568ea),
-                            Color(0xe85a50cf),
-                            Color(0xee5479d8),
+                            Palette.accentDeep,
+                            Palette.accentDeepEnd,
                           ],
                         ),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: .36),
+                          color: Colors.white.withValues(alpha: .32),
                           width: .8,
                         ),
                       ),
@@ -875,7 +834,7 @@ class _RecordButtonState extends ConsumerState<_RecordButton>
                           Positioned.fill(
                             child: IgnorePointer(
                               child: Opacity(
-                                opacity: .24,
+                                opacity: .20,
                                 child: Image.asset(
                                   'assets/backgrounds/nebula_foreground.webp',
                                   fit: BoxFit.cover,
@@ -905,34 +864,30 @@ class _RecordButtonState extends ConsumerState<_RecordButton>
                             ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 22,
-                              vertical: 16,
+                              horizontal: 10,
+                              vertical: 14,
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 const Icon(
                                   CupertinoIcons.plus_circle_fill,
-                                  size: 21,
-                                  color: HomeStyle.text,
+                                  size: 18,
+                                  color: Colors.white,
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
                                     tr(en, 'Записать сон', 'Record Dream'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontFamily: uiFont,
-                                      fontSize: 16,
+                                      fontSize: 14.5,
                                       fontWeight: FontWeight.w600,
-                                      color: HomeStyle.text,
+                                      color: Colors.white,
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 10),
-                                Icon(
-                                  CupertinoIcons.sparkles,
-                                  size: 19,
-                                  color: HomeStyle.text.withValues(alpha: .88),
                                 ),
                               ],
                             ),
@@ -972,41 +927,70 @@ class _DictateButton extends ConsumerWidget {
         ),
       );
     }
-    // Secondary to Record: quiet glass pill, mic symbol, same 44pt target.
+    // Secondary to Record: equal height 50pt pill distinguished by style, not size.
     final light = Theme.of(context).brightness == Brightness.light;
+    final opaque =
+        ref.watch(settingsProvider)['opaque'] == 'true' ||
+        MediaQuery.highContrastOf(context);
+    final useRealGlass = usesNativeGlass && !opaque;
+    final surface = Container(
+      constraints: const BoxConstraints(minHeight: 50),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: light
+              ? const [Color(0xe8ffffff), Color(0xdcece7fa)]
+              : const [Color(0xcc2c3156), Color(0xc41b203d)],
+        ),
+        border: Border.all(
+          color: light
+              ? InternalStyle.accent(context).withValues(alpha: .18)
+              : Colors.white.withValues(alpha: .22),
+          width: .7,
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            CupertinoIcons.waveform,
+            size: 18,
+            color: InternalStyle.accent(context),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              tr(en, 'Продиктовать', 'Dictate'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: uiFont,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return _Pressable(
       label: tr(en, 'Продиктовать', 'Dictate'),
       onPressed: openDictation,
-      child: _Glass(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        radius: 24,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              CupertinoIcons.waveform,
-              size: 18,
-              color: light
-                  ? Theme.of(context).colorScheme.primary
-                  : Palette.lavender,
+      child: useRealGlass
+          ? NativeGlassBackdrop(radius: 28, child: surface)
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: opaque
+                  ? surface
+                  : BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                      child: surface,
+                    ),
             ),
-            const SizedBox(width: Rhythm.s),
-            Flexible(
-              child: Text(
-                tr(en, 'Продиктовать', 'Dictate'),
-                style: TextStyle(
-                  fontFamily: uiFont,
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w500,
-                  color: light
-                      ? Theme.of(context).colorScheme.onSurface
-                      : HomeStyle.text,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -1063,7 +1047,7 @@ class _RecentDream extends StatelessWidget {
         SizedBox(
           width: 66,
           height: 72,
-          child: DreamArtwork(dream.artwork, radius: 14),
+          child: DreamArtwork(dream.artwork, radius: 12),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1083,16 +1067,19 @@ class _RecentDream extends StatelessWidget {
                 dream.description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12,
+                style: TextStyle(
+                  fontSize: 13.5,
                   height: 1.35,
-                  color: Palette.secondary,
+                  color: InternalStyle.muted(context),
                 ),
               ),
               const SizedBox(height: 5),
               Text(
                 formatDate(dream.date, en),
-                style: const TextStyle(fontSize: 10, color: Palette.secondary),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: InternalStyle.muted(context),
+                ),
               ),
             ],
           ),

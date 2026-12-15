@@ -31,6 +31,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
       final stats = DreamStats(dreams), totalStats = DreamStats(all);
       final moods = stats.moods.entries.toList()
         ..sort((a, b) => b.value.compareTo(a.value));
+      final light = Theme.of(context).brightness == Brightness.light;
+      final accent = InternalStyle.accent(context);
       return DreamInternalPage(
         title: tr(en, 'Наблюдения', 'Insights'),
         subtitle: tr(
@@ -53,9 +55,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                const Icon(
+                Icon(
                   CupertinoIcons.moon_stars,
-                  color: Palette.lavender,
+                  color: accent,
                   size: 30,
                 ),
                 const SizedBox(width: Rhythm.l),
@@ -63,9 +65,18 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${dreams.length}', style: display(36)),
+                      Text(
+                        '${dreams.length}',
+                        style: display(36).copyWith(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
                       Text(
                         tr(en, 'снов за этот период', 'dreams in this period'),
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: InternalStyle.muted(context),
+                        ),
                       ),
                     ],
                   ),
@@ -149,7 +160,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           ),
           DreamGlassSurface(
             child: SizedBox(
-              height: 130 + MediaQuery.textScalerOf(context).scale(24),
+              height: 106 + MediaQuery.textScalerOf(context).scale(22),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -187,22 +198,28 @@ class _InsightsScreenState extends State<InsightsScreen> {
                                   if (n > 0)
                                     Text(
                                       '$n',
-                                      style: const TextStyle(fontSize: 10),
+                                      style: const TextStyle(fontSize: 11.5),
                                     ),
                                   const SizedBox(height: 5),
                                   Container(
                                     height: math.min(80, 8 + n * 22).toDouble(),
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(5),
-                                      color: Palette.lavender.withValues(
-                                        alpha: n == 0 ? .12 : .75,
+                                      color: accent.withValues(
+                                        alpha: n == 0 ? .14 : .78,
                                       ),
                                     ),
                                   ),
                                   const SizedBox(height: 8),
-                                  Text(
-                                    '${day.day}',
-                                    style: const TextStyle(fontSize: 9),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '${day.day}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: InternalStyle.muted(context),
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -238,7 +255,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                             Icon(
                               moodIcon(entry.key),
                               size: 19,
-                              color: moodColor(entry.key),
+                              color: moodColor(entry.key, light: light),
                             ),
                             const SizedBox(width: 10),
                             Expanded(child: Text(entry.key.label(en))),
@@ -248,14 +265,10 @@ class _InsightsScreenState extends State<InsightsScreen> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: entry.value / dreams.length,
-                            color: moodColor(entry.key),
-                            backgroundColor: Palette.raised,
-                            minHeight: 5,
-                          ),
+                        DreamProgressBar(
+                          value: entry.value / dreams.length,
+                          color: moodColor(entry.key, light: light),
+                          height: 6,
                         ),
                       ],
                     ),
@@ -316,9 +329,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     'Доля среди снов с указанной темой',
                     'Share of dreams with a theme',
                   ),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Palette.secondary,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: InternalStyle.muted(context),
                   ),
                 ),
               ],
@@ -333,7 +346,10 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   'Статистика включает демонстрационные записи.',
                   'Statistics include sample dreams.',
                 ),
-                style: const TextStyle(fontSize: 12, color: Palette.secondary),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: InternalStyle.muted(context),
+                ),
               ),
             ),
         ],
@@ -344,9 +360,20 @@ class _InsightsScreenState extends State<InsightsScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(value, style: display(26)),
+        Text(
+          value,
+          style: display(26).copyWith(
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
         const SizedBox(height: 8),
-        Text(title, style: const TextStyle(fontSize: 12)),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 12.5,
+            color: InternalStyle.muted(context),
+          ),
+        ),
       ],
     ),
   );

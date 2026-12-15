@@ -52,7 +52,11 @@ void main() {
       final container = ProviderContainer(
         overrides: [repositoryProvider.overrideWithValue(repo)],
       );
-      container.read(settingsProvider.notifier).load({'animations': 'reduced'});
+      container.read(settingsProvider.notifier).load({
+        'animations': 'reduced',
+        'theme': 'dark',
+        'language': 'ru',
+      });
       final router = createRouter(true), boundary = GlobalKey();
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(430, 932);
@@ -80,35 +84,38 @@ void main() {
       await settle();
       router.push('/settings');
       await settle();
-      await tester.tap(find.text('English'));
-      await settle();
-      expect(container.read(settingsProvider)['language'], 'en');
-      await tester.tap(find.text('Русский'));
-      await settle();
       final time = find.widgetWithText(DreamSettingsRow, 'Время');
-      await tester.scrollUntilVisible(
-        time,
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
       await tester.tap(time);
       await settle();
       expect(find.byType(CupertinoDatePicker), findsOneWidget);
       await tester.tap(find.text('Готово'));
       await settle();
       expect(container.read(settingsProvider)['hour'], '8');
-      final opaque = find.byWidgetPredicate(
-        (w) => w is DreamGlassSwitch && w.label == 'Плотные поверхности',
+      final haptics = find.byWidgetPredicate(
+        (w) => w is DreamGlassSwitch && w.label == 'Тактильный отклик',
       );
       await tester.scrollUntilVisible(
-        opaque,
+        haptics,
         200,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(opaque);
+      await tester.tap(haptics);
       await settle();
-      expect(container.read(settingsProvider)['opaque'], 'true');
-      await tester.tap(opaque);
+      expect(container.read(settingsProvider)['haptics'], 'false');
+      await tester.tap(haptics);
+      await settle();
+      final serverProc = find.byWidgetPredicate(
+        (w) => w is DreamGlassSwitch && w.label == 'Расшифровка на сервере',
+      );
+      await tester.scrollUntilVisible(
+        serverProc,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(serverProc);
+      await settle();
+      expect(container.read(settingsProvider)['serverProcessing'], 'true');
+      await tester.tap(serverProc);
       await settle();
       router.pop();
       await settle();

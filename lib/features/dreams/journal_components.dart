@@ -123,34 +123,69 @@ class JournalIconButton extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.glass = true,
+    this.prominent = false,
   });
   final String label;
   final IconData icon;
   final VoidCallback? onPressed;
   final bool glass;
+  final bool prominent;
   @override
   Widget build(BuildContext context) {
     if (usesNativeGlass && nativeSymbol(icon) != null) {
       return NativeGlassButton(
         label: label,
         icon: icon,
+        prominent: prominent,
         onPressed: onPressed,
         glass: glass,
       );
     }
+    final light = Theme.of(context).brightness == Brightness.light;
+    final button = CupertinoButton(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(44, 44),
+      onPressed: onPressed,
+      child: Icon(
+        icon,
+        size: 19,
+        semanticLabel: label,
+        color: prominent ? Colors.white : Theme.of(context).colorScheme.onSurface,
+      ),
+    );
     return Tooltip(
       message: label,
-      child: CupertinoButton(
-        padding: EdgeInsets.zero,
-        minimumSize: const Size(44, 44),
-        onPressed: onPressed,
-        child: Icon(
-          icon,
-          size: 19,
-          semanticLabel: label,
-          color: Theme.of(context).colorScheme.onSurface,
-        ),
-      ),
+      child: !glass
+          ? button
+          : Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: prominent
+                    ? const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Palette.accentDeep, Palette.accentDeepEnd],
+                      )
+                    : LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: light
+                            ? const [Color(0xebffffff), Color(0xdcece7fa)]
+                            : const [Color(0xcc2c3156), Color(0xc41b203d)],
+                      ),
+                border: Border.all(
+                  color: prominent
+                      ? Colors.white.withValues(alpha: .32)
+                      : light
+                      ? const Color(0xff5c3ec4).withValues(alpha: .16)
+                      : Colors.white.withValues(alpha: .18),
+                  width: .7,
+                ),
+              ),
+              child: button,
+            ),
     );
   }
 }
@@ -204,30 +239,22 @@ class JournalFilter extends ConsumerWidget {
           duration: reduced ? Duration.zero : const Duration(milliseconds: 200),
           width: expand ? double.infinity : null,
           alignment: expand ? Alignment.center : null,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             color: selected
-                ? Palette.lavender.withValues(alpha: light ? .22 : .26)
+                ? (light ? const Color(0xff5c3ec4).withValues(alpha: .16) : Palette.accentDeep.withValues(alpha: .42))
                 : light
-                ? Colors.white.withValues(alpha: .72)
+                ? Colors.white.withValues(alpha: .82)
                 : Colors.white.withValues(alpha: .07),
             border: Border.all(
               color: selected
-                  ? Palette.lavender.withValues(alpha: .82)
+                  ? (light ? const Color(0xff5c3ec4) : Palette.lavender.withValues(alpha: .85))
                   : light
-                  ? const Color(0xff6652b8).withValues(alpha: .16)
+                  ? const Color(0xff5c3ec4).withValues(alpha: .18)
                   : Colors.white.withValues(alpha: .15),
-              width: .7,
+              width: selected ? 1.0 : .7,
             ),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: Palette.lavender.withValues(alpha: .22),
-                      blurRadius: 12,
-                    ),
-                  ]
-                : [],
           ),
           child: Text(
             label,
@@ -236,7 +263,7 @@ class JournalFilter extends ConsumerWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: uiFont,
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               color: Theme.of(context).colorScheme.onSurface,
             ),
@@ -351,32 +378,78 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
     return LayoutBuilder(
       builder: (context, c) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
-        child: AnimatedScale(
-          scale: pressed && !reduced ? .985 : 1,
-          duration: const Duration(milliseconds: 110),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => setState(() => pressed = true),
-            onTapUp: (_) => setState(() => pressed = false),
-            onTapCancel: () => setState(() => pressed = false),
-            onTap: () => context.push('/dream/${dream.id}'),
-            onLongPress: menu,
-            child: Semantics(
-              button: true,
-              label: dreamTitle(dream, en),
-              child: Container(
-                height: math.max(178.0, c.maxWidth / 2.15) * math.max(1, scale),
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(23),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: .16),
-                    width: .7,
+        child: Dismissible(
+          key: ValueKey('swipe-${dream.id}'),
+          confirmDismiss: (direction) async {
+            if (direction == DismissDirection.startToEnd) {
+              await favorite();
+              return false;
+            }
+            final ok = await confirm(
+              context,
+              en,
+              tr(en, 'Удалить этот сон?', 'Delete this dream?'),
+              tr(
+                en,
+                'Запись и её связи будут удалены.',
+                'This entry and its connections will be removed.',
+              ),
+            );
+            if (ok && mounted) {
+              await ref.read(repositoryProvider).delete(dream.id);
+            }
+            return false;
+          },
+          background: Container(
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(DreamRadius.card),
+              color: Palette.accentDeep.withValues(alpha: .28),
+            ),
+            child: Icon(
+              dream.favorite ? CupertinoIcons.heart_slash : CupertinoIcons.heart_fill,
+              color: Palette.lavender,
+            ),
+          ),
+          secondaryBackground: Container(
+            alignment: Alignment.centerRight,
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(DreamRadius.card),
+              color: Palette.destructiveDark.withValues(alpha: .26),
+            ),
+            child: const Icon(
+              CupertinoIcons.trash_fill,
+              color: Palette.destructiveDark,
+            ),
+          ),
+          child: AnimatedScale(
+            scale: pressed && !reduced ? .985 : 1,
+            duration: const Duration(milliseconds: 110),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => setState(() => pressed = true),
+              onTapUp: (_) => setState(() => pressed = false),
+              onTapCancel: () => setState(() => pressed = false),
+              onTap: () => context.push('/dream/${dream.id}'),
+              onLongPress: menu,
+              child: Semantics(
+                button: true,
+                label: dreamTitle(dream, en),
+                child: Container(
+                  height: math.max(178.0, c.maxWidth / 2.15) * math.max(1, scale),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(DreamRadius.card),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: .16),
+                      width: .7,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x33080c29), blurRadius: 22),
+                    ],
                   ),
-                  boxShadow: const [
-                    BoxShadow(color: Color(0x33080c29), blurRadius: 22),
-                  ],
-                ),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -449,12 +522,12 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
                                       (area.maxHeight /
                                               MediaQuery.textScalerOf(
                                                 context,
-                                              ).scale(17.55))
+                                              ).scale(19))
                                           .floor()
                                           .clamp(1, 5),
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 14,
                                     height: 1.35,
                                     color: Palette.secondary,
                                   ),
@@ -575,7 +648,7 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
                     IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(23),
+                          borderRadius: BorderRadius.circular(DreamRadius.card),
                           border: Border.all(
                             color: Palette.lavender.withValues(alpha: .23),
                             width: .7,
@@ -587,6 +660,7 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
                 ),
               ),
             ),
+          ),
           ),
         ),
       ),
@@ -606,7 +680,7 @@ class JournalTag extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       border: Border.all(color: color.withValues(alpha: .3), width: .6),
     ),
-    child: Text(label, style: TextStyle(fontSize: 10, color: color)),
+    child: Text(label, style: TextStyle(fontSize: 11.5, color: color)),
   );
 }
 
@@ -644,7 +718,7 @@ class JournalStatusChip extends StatelessWidget {
                 dream.status == ProcessingStatus.failed
                     ? CupertinoIcons.wifi_exclamationmark
                     : CupertinoIcons.hourglass,
-                size: 9,
+                size: 11,
                 color: color,
               ),
               const SizedBox(width: 4),
@@ -652,7 +726,7 @@ class JournalStatusChip extends StatelessWidget {
                 dream.status == ProcessingStatus.failed
                     ? tr(en, 'ждёт сети', 'awaiting network')
                     : tr(en, 'обрабатывается', 'processing'),
-                style: TextStyle(fontSize: 10, color: color),
+                style: TextStyle(fontSize: 11.5, color: color),
               ),
             ],
           ),

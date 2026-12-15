@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/character.dart';
 import '../models/dream.dart';
@@ -24,9 +25,12 @@ class SettingsController extends Notifier<Map<String, String>> {
   }
 }
 
-final englishProvider = Provider<bool>(
-  (ref) => ref.watch(settingsProvider)['language'] == 'en',
-);
+final englishProvider = Provider<bool>((ref) {
+  final lang = ref.watch(settingsProvider)['language'];
+  if (lang == 'en') return true;
+  if (lang == 'ru') return false;
+  return WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'en';
+});
 
 /// Character profiles the dreamer has filled in. Watched by the screens that
 /// list, edit, and match characters.

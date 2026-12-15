@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/design.dart';
 import '../../core/internal_page.dart';
+import '../../core/route_surface.dart';
 import '../../data/providers.dart';
 import '../../models/dream.dart';
+import '../elements/elements_screen.dart';
 
 class DetailScreen extends ConsumerWidget {
   const DetailScreen({super.key, required this.id});
@@ -84,14 +86,22 @@ class DetailScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: Rhythm.l),
-          Text(dreamTitle(dream, en), style: display(28)),
+          Text(dreamTitle(dream, en), style: display(28).copyWith(
+            color: Theme.of(context).colorScheme.onSurface,
+          )),
           const SizedBox(height: Rhythm.l),
           Wrap(
             spacing: Rhythm.s,
             runSpacing: Rhythm.s,
             children: [
               if (dream.mood != null)
-                DreamChip(dream.mood!.label(en), color: moodColor(dream.mood)),
+                DreamChip(
+                  dream.mood!.label(en),
+                  color: moodColor(
+                    dream.mood,
+                    light: Theme.of(context).brightness == Brightness.light,
+                  ),
+                ),
               DreamChip(dream.type.label(en)),
               if (dream.recurring)
                 DreamChip(tr(en, 'Повторяется', 'Recurring')),
@@ -120,8 +130,11 @@ class DetailScreen extends ConsumerWidget {
                   for (final e in dream.ofKind(kind))
                     DreamChip(
                       e.name,
-                      onTap: () => context.push(
-                        '/elements/${Uri.encodeComponent(e.id)}',
+                      onTap: () => Navigator.of(context).push(
+                        dreamPageRoute(
+                          context,
+                          ElementDetailScreen(id: e.id),
+                        ),
                       ),
                     ),
                 ],
@@ -167,7 +180,6 @@ class DetailScreen extends ConsumerWidget {
       context,
       title: dreamTitle(dream, en),
       actions: [
-        ('edit', tr(en, 'Редактировать', 'Edit')),
         ('share', tr(en, 'Поделиться', 'Share')),
         ('delete', tr(en, 'Удалить сон', 'Delete Dream')),
       ],
@@ -175,7 +187,6 @@ class DetailScreen extends ConsumerWidget {
       destructive: const {'delete'},
     );
     if (!context.mounted || action == null) return;
-    if (action == 'edit') context.push('/record?id=$id');
     if (action == 'share') {
       final box = context.findRenderObject() as RenderBox;
       await SharePlus.instance.share(
@@ -212,15 +223,7 @@ class DetailScreen extends ConsumerWidget {
         ],
       ),
       const SizedBox(height: 10),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(5),
-        child: LinearProgressIndicator(
-          value: (value ?? 0) / 100,
-          minHeight: 4,
-          color: Palette.lavender,
-          backgroundColor: Palette.raised,
-        ),
-      ),
+      DreamProgressBar(value: (value ?? 0) / 100, height: 5),
     ],
   );
 }
