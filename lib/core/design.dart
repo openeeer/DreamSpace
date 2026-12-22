@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
@@ -7,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../data/auth_state.dart';
+import '../data/cover_cache.dart';
 import '../data/providers.dart';
 import '../models/dream.dart';
 import 'asset_precache.dart';
@@ -893,46 +896,133 @@ class MoodOrb extends StatelessWidget {
   }
 }
 
-class DreamArtwork extends StatelessWidget {
-  const DreamArtwork(this.id, {super.key, this.child, this.radius = 26});
+class DreamArtwork extends ConsumerWidget {
+  const DreamArtwork(
+    this.id, {
+    super.key,
+    this.child,
+    this.radius = 26,
+    this.thumb = true,
+  });
   final String id;
   final Widget? child;
   final double radius;
+  final bool thumb;
+
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(radius),
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        CustomPaint(
-          painter: _PlaceholderArt(artworkIds.indexOf(id).clamp(0, 7)),
-        ),
-        Image.asset(
-          'assets/dreams/$id.webp',
-          fit: BoxFit.cover,
-          alignment: const Alignment(.35, 0),
-          cacheWidth: DreamImageCache.dreamArtworkWidth,
-          gaplessPlayback: true,
-          errorBuilder: (_, error, stack) => const SizedBox.shrink(),
-        ),
-        if (child != null)
-          DecoratedBox(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color(0xef080d25),
-                  Color(0x90080d25),
-                  Color(0x10080d25),
-                ],
-              ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isRemote = id.startsWith('cover:');
+    final fallbackIdx = isRemote
+        ? id.hashCode.abs() % artworkIds.length
+        : artworkIds.indexOf(id).clamp(0, 7);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CustomPaint(painter: _PlaceholderArt(fallbackIdx)),
+          if (isRemote)
+            _RemoteCoverImage(
+              artworkKey: id,
+              thumb: thumb,
+              cache: ref.watch(coverCacheProvider),
+            )
+          else
+            Image.asset(
+              'assets/dreams/$id.webp',
+              fit: BoxFit.cover,
+              alignment: const Alignment(.35, 0),
+              cacheWidth: DreamImageCache.dreamArtworkWidth,
+              gaplessPlayback: true,
+              errorBuilder: (_, error, stack) => const SizedBox.shrink(),
             ),
-            child: child,
-          ),
-      ],
-    ),
-  );
+          if (child != null)
+            DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0xef080d25),
+                    Color(0x90080d25),
+                    Color(0x10080d25),
+                  ],
+                ),
+              ),
+              child: child,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RemoteCoverImage extends StatefulWidget {
+  const _RemoteCoverImage({
+    required this.artworkKey,
+    required this.thumb,
+    required this.cache,
+  });
+  final String artworkKey;
+  final bool thumb;
+  final CoverCache cache;
+
+  @override
+  State<_RemoteCoverImage> createState() => _RemoteCoverImageState();
+}
+
+class _RemoteCoverImageState extends State<_RemoteCoverImage> {
+  File? _file;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RemoteCoverImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artworkKey != widget.artworkKey ||
+        oldWidget.thumb != widget.thumb) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    // Show cached thumbnail immediately if full cover is requested, then upgrade smoothly.
+    if (!widget.thumb) {
+      final quickThumb = await widget.cache.getLocalFile(
+        widget.artworkKey,
+        thumb: true,
+      );
+      if (mounted && quickThumb != null && _file == null) {
+        setState(() => _file = quickThumb);
+      }
+    }
+    final resolved = await widget.cache.resolve(
+      widget.artworkKey,
+      thumb: widget.thumb,
+    );
+    if (mounted && resolved != null) {
+      setState(() => _file = resolved);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final file = _file;
+    if (file == null) return const SizedBox.shrink();
+    return Image.file(
+      file,
+      fit: BoxFit.cover,
+      alignment: const Alignment(.35, 0),
+      cacheWidth: widget.thumb ? 420 : DreamImageCache.dreamArtworkWidth,
+      gaplessPlayback: true,
+      errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+    );
+  }
 }
 
 class _PlaceholderArt extends CustomPainter {

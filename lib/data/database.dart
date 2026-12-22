@@ -57,14 +57,53 @@ class MatchRows extends Table {
   Set<Column> get primaryKey => {dreamId, candidateId};
 }
 
+/// Persistent offline-first mutation queue drained to `/v1/sync/push`.
+class SyncOutboxRows extends Table {
+  TextColumn get id => text()();
+  TextColumn get entityType => text()();
+  TextColumn get entityId => text()();
+  TextColumn get operation => text()();
+  TextColumn get payload => text()();
+  TextColumn get idempotencyKey => text()();
+  IntColumn get attempts => integer().withDefault(const Constant(0))();
+  DateTimeColumn get nextRetryAt => dateTime().nullable()();
+  TextColumn get lastError => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Pending voice dictation `.m4a` recordings waiting for upload on weak network.
+class PendingUploadRows extends Table {
+  TextColumn get dreamId => text()();
+  TextColumn get filePath => text()();
+  TextColumn get dreamDate => text()();
+  TextColumn get locale => text()();
+  IntColumn get attempts => integer().withDefault(const Constant(0))();
+  DateTimeColumn get nextRetryAt => dateTime().nullable()();
+  TextColumn get lastError => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  @override
+  Set<Column> get primaryKey => {dreamId};
+}
+
 @DriftDatabase(
-  tables: [DreamRows, ElementRows, DreamLinks, Preferences, CharacterRows, MatchRows],
+  tables: [
+    DreamRows,
+    ElementRows,
+    DreamLinks,
+    Preferences,
+    CharacterRows,
+    MatchRows,
+    SyncOutboxRows,
+    PendingUploadRows,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'dreamspace'));
   AppDatabase.forTesting(super.executor);
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
@@ -72,6 +111,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) {
         await m.createTable(characterRows);
         await m.createTable(matchRows);
+      }
+      if (from < 3) {
+        await m.createTable(syncOutboxRows);
+        await m.createTable(pendingUploadRows);
       }
     },
     beforeOpen: (_) async {

@@ -37,7 +37,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     });
     try {
       await ref.read(settingsProvider.notifier).set('onboarded', 'true');
-      if (mounted) context.go('/home');
+      final s = ref.read(settingsProvider);
+      final alreadyAuthed = (s['authUserJson'] ?? '').isNotEmpty;
+      final skippedAuth = s['authSkipped'] == 'true';
+      if (mounted) {
+        context.go((alreadyAuthed || skippedAuth) ? '/home' : '/auth');
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {

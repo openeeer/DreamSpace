@@ -58,16 +58,28 @@ class CharacterMatch {
     required this.dreamId,
     required this.candidateId,
     required this.candidateName,
+    this.mention,
+    this.roleInDream,
+    this.reason,
     this.confidence = 1,
     this.resolved,
   });
   final String dreamId, candidateId, candidateName;
+  final String? mention, roleInDream, reason;
   final double confidence;
   final bool? resolved;
-  CharacterMatch copyWith({bool? resolved}) => CharacterMatch(
+  CharacterMatch copyWith({
+    bool? resolved,
+    String? mention,
+    String? roleInDream,
+    String? reason,
+  }) => CharacterMatch(
     dreamId: dreamId,
     candidateId: candidateId,
     candidateName: candidateName,
+    mention: mention ?? this.mention,
+    roleInDream: roleInDream ?? this.roleInDream,
+    reason: reason ?? this.reason,
     confidence: confidence,
     resolved: resolved ?? this.resolved,
   );
@@ -75,6 +87,9 @@ class CharacterMatch {
     'dreamId': dreamId,
     'candidateId': candidateId,
     'candidateName': candidateName,
+    if (mention != null) 'mention': mention,
+    if (roleInDream != null) 'roleInDream': roleInDream,
+    if (reason != null) 'reason': reason,
     'confidence': confidence,
     'resolved': resolved,
   };
@@ -82,6 +97,9 @@ class CharacterMatch {
     dreamId: j['dreamId'] as String,
     candidateId: j['candidateId'] as String,
     candidateName: j['candidateName'] as String,
+    mention: j['mention'] as String?,
+    roleInDream: j['roleInDream'] as String?,
+    reason: j['reason'] as String?,
     confidence: (j['confidence'] as num?)?.toDouble() ?? 1,
     resolved: j['resolved'] as bool?,
   );

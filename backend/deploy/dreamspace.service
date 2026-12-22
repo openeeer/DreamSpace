@@ -1,0 +1,19 @@
+[Unit]
+Description=DreamSpace Go Backend (SQLite + Vercel AI Gateway)
+After=network.target
+
+[Service]
+Type=simple
+User=dreamspace
+Group=dreamspace
+WorkingDirectory=/opt/dreamspace
+Environment=ENV_FILE=/opt/dreamspace/.env
+ExecStart=/opt/dreamspace/dreamspace-server
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

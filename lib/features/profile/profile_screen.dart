@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/design.dart';
 import '../../core/internal_page.dart';
+import '../../data/auth_state.dart';
 import '../../data/providers.dart';
+import '../../data/sync_engine.dart';
 import '../dreams/journal_components.dart';
 import '../insights/analytics.dart';
 import 'profile_hero.dart';
@@ -23,7 +25,15 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => DreamsBuilder(
     builder: (dreams, en) {
       final stats = DreamStats(dreams), settings = ref.watch(settingsProvider);
-      final joined = DateTime.tryParse(settings['joined'] ?? '');
+      final auth = ref.watch(authProvider);
+      final sync = ref.watch(syncStatusProvider).value ?? const SyncStatus();
+      final joined = auth.user?.createdAt ?? DateTime.tryParse(settings['joined'] ?? '');
+      final rawName = (auth.user?.displayName.trim().isNotEmpty == true
+              ? auth.user!.displayName.trim()
+              : (settings['userName'] ?? '').trim());
+      final displayName = rawName.isNotEmpty
+          ? rawName
+          : tr(en, 'Исследователь снов', 'Dream Explorer');
       final light = Theme.of(context).brightness == Brightness.light;
       return Scaffold(
         body: Stack(
@@ -116,12 +126,29 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: Rhythm.s),
                             const DreamProfileHero(),
-                            Text(
-                              tr(en, 'Исследователь снов', 'Dream Explorer'),
-                              textAlign: TextAlign.center,
-                              style: display(22).copyWith(
-                                height: 1.2,
-                                color: Theme.of(context).colorScheme.onSurface,
+                            GestureDetector(
+                              onTap: () => _editDisplayName(context, ref, rawName, en),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      displayName,
+                                      textAlign: TextAlign.center,
+                                      style: display(22).copyWith(
+                                        height: 1.2,
+                                        color: Theme.of(context).colorScheme.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    CupertinoIcons.pencil,
+                                    size: 14,
+                                    color: InternalStyle.muted(context),
+                                  ),
+                                ],
                               ),
                             ),
                             const SizedBox(height: Rhythm.xs),
@@ -135,6 +162,36 @@ class ProfileScreen extends ConsumerWidget {
                                 height: 1.35,
                                 color: InternalStyle.muted(context),
                               ),
+                            ),
+                            const SizedBox(height: Rhythm.s),
+                            Center(
+                              child: auth.isAuthenticated
+                                  ? DreamChip(
+                                      sync.syncing
+                                          ? tr(en, 'Синхронизация…', 'Syncing…')
+                                          : !sync.online
+                                          ? tr(
+                                              en,
+                                              'Оффлайн · в очереди ${sync.pendingCount}',
+                                              'Offline · ${sync.pendingCount} queued',
+                                            )
+                                          : sync.pendingCount > 0
+                                          ? tr(
+                                              en,
+                                              'Ожидают отправки: ${sync.pendingCount}',
+                                              'Pending sync: ${sync.pendingCount}',
+                                            )
+                                          : tr(en, 'Облако синхронизировано', 'Cloud synced'),
+                                      color: sync.online
+                                          ? Palette.mint
+                                          : Palette.gold,
+                                      onTap: () => ref.read(syncEngineProvider).syncNow(),
+                                    )
+                                  : DreamChip(
+                                      tr(en, 'Войти для облака и ИИ', 'Sign in for cloud & AI'),
+                                      color: InternalStyle.accent(context),
+                                      onTap: () => context.push('/auth?from=settings'),
+                                    ),
                             ),
                             const SizedBox(height: Rhythm.l),
                             DreamStatsPanel(
@@ -168,6 +225,44 @@ class ProfileScreen extends ConsumerWidget {
       );
     },
   );
+}
+
+Future<void> _editDisplayName(
+  BuildContext context,
+  WidgetRef ref,
+  String current,
+  bool en,
+) async {
+  final ctrl = TextEditingController(text: current);
+  final saved = await showCupertinoDialog<String>(
+    context: context,
+    builder: (ctx) => CupertinoAlertDialog(
+      title: Text(tr(en, 'Как тебя называть?', 'Display name')),
+      content: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: CupertinoTextField(
+          controller: ctrl,
+          autofocus: true,
+          placeholder: tr(en, 'Исследователь снов', 'Dream Explorer'),
+        ),
+      ),
+      actions: [
+        CupertinoDialogAction(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text(tr(en, 'Отмена', 'Cancel')),
+        ),
+        CupertinoDialogAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+          child: Text(tr(en, 'Сохранить', 'Save')),
+        ),
+      ],
+    ),
+  );
+  ctrl.dispose();
+  if (saved != null && saved.isNotEmpty) {
+    await ref.read(authProvider.notifier).updateDisplayName(saved);
+  }
 }
 
 class DreamGlassIconButton extends ConsumerWidget {

@@ -79,9 +79,16 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen> {
       HapticFeedback.selectionClick();
     }
     setState(() => userLucidity = value);
+    final edited = {...dream.userEditedFields, 'lucidity'}.toList();
     await ref
         .read(repositoryProvider)
-        .save(dream.copyWith(lucidity: value, aiSuggested: false));
+        .save(
+          dream.copyWith(
+            lucidity: value,
+            aiSuggested: false,
+            userEditedFields: edited,
+          ),
+        );
   }
 
   @override
@@ -398,11 +405,15 @@ class _MatchCard extends StatelessWidget {
                         style: display(17),
                       ),
                       Text(
-                        tr(
-                          en,
-                          'Ассистент узнал этого персонажа',
-                          'The assistant recognized this character',
-                        ),
+                        match.reason?.isNotEmpty == true
+                            ? match.reason!
+                            : match.roleInDream?.isNotEmpty == true
+                            ? match.roleInDream!
+                            : tr(
+                                en,
+                                'Ассистент узнал этого персонажа',
+                                'The assistant recognized this character',
+                              ),
                         style: TextStyle(
                           fontSize: 12,
                           color: InternalStyle.muted(context),

@@ -41,7 +41,7 @@ enum DreamTheme {
 enum ElementKind { symbol, character, place }
 
 /// Context tags the dreamer can set right before sleeping. Stored as raw
-/// enum names; the server side may later correlate them with dream moods.
+/// enum names; sent to the AI analyst for emotional/context correlation.
 enum BedtimeTag {
   lateCaffeine('Кофе поздно', 'Late caffeine'),
   alcohol('Алкоголь', 'Alcohol'),
@@ -64,6 +64,92 @@ class DreamElement {
   final String id, name;
   final ElementKind kind;
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'kind': kind.name};
+}
+
+class SymbolMeaning {
+  const SymbolMeaning({required this.symbol, required this.meaning});
+  final String symbol, meaning;
+
+  Map<String, dynamic> toJson() => {'symbol': symbol, 'meaning': meaning};
+  factory SymbolMeaning.fromJson(Map<String, dynamic> j) => SymbolMeaning(
+    symbol: j['symbol'] as String? ?? '',
+    meaning: j['meaning'] as String? ?? '',
+  );
+}
+
+class CharacterRole {
+  const CharacterRole({
+    required this.name,
+    required this.roleInDream,
+    required this.meaning,
+  });
+  final String name, roleInDream, meaning;
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'roleInDream': roleInDream,
+    'meaning': meaning,
+  };
+  factory CharacterRole.fromJson(Map<String, dynamic> j) => CharacterRole(
+    name: j['name'] as String? ?? '',
+    roleInDream: j['roleInDream'] as String? ?? '',
+    meaning: j['meaning'] as String? ?? '',
+  );
+}
+
+class DreamInterpretation {
+  const DreamInterpretation({
+    required this.summary,
+    required this.meaning,
+    this.symbolMeanings = const [],
+    this.characterRoles = const [],
+    this.emotionalContext,
+    this.reflectionQuestion,
+    this.model,
+    this.generatedAt,
+  });
+  final String summary;
+  final String meaning;
+  final List<SymbolMeaning> symbolMeanings;
+  final List<CharacterRole> characterRoles;
+  final String? emotionalContext;
+  final String? reflectionQuestion;
+  final String? model;
+  final String? generatedAt;
+
+  bool get hasContent =>
+      summary.trim().isNotEmpty ||
+      meaning.trim().isNotEmpty ||
+      symbolMeanings.isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+    'summary': summary,
+    'meaning': meaning,
+    'symbolMeanings': symbolMeanings.map((s) => s.toJson()).toList(),
+    'characterRoles': characterRoles.map((c) => c.toJson()).toList(),
+    if (emotionalContext != null) 'emotionalContext': emotionalContext,
+    if (reflectionQuestion != null) 'reflectionQuestion': reflectionQuestion,
+    if (model != null) 'model': model,
+    if (generatedAt != null) 'generatedAt': generatedAt,
+  };
+
+  factory DreamInterpretation.fromJson(Map<String, dynamic> j) =>
+      DreamInterpretation(
+        summary: j['summary'] as String? ?? '',
+        meaning: j['meaning'] as String? ?? '',
+        symbolMeanings: (j['symbolMeanings'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(SymbolMeaning.fromJson)
+            .toList(),
+        characterRoles: (j['characterRoles'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(CharacterRole.fromJson)
+            .toList(),
+        emotionalContext: j['emotionalContext'] as String?,
+        reflectionQuestion: j['reflectionQuestion'] as String?,
+        model: j['model'] as String?,
+        generatedAt: j['generatedAt'] as String?,
+      );
 }
 
 /// How the dream entered the app.
@@ -95,6 +181,10 @@ class Dream {
     this.status,
     this.bedtimeTags = const [],
     this.aiSuggested = false,
+    this.userEditedFields = const [],
+    this.interpretation,
+    this.localAudioPath,
+    this.pendingJobId,
   });
   final String id, title, description, artwork;
   final DateTime date, createdAt, updatedAt;
@@ -105,17 +195,36 @@ class Dream {
   final DreamTheme? theme;
   final List<DreamElement> elements;
   final DreamSource source;
+
   /// Null means the dream never went through (or opted out of) processing.
   final ProcessingStatus? status;
   final List<BedtimeTag> bedtimeTags;
+
   /// True when the mood/type/theme/lucidity on this dream came from the
   /// assistant rather than the dreamer, and the dreamer has not overruled it.
   final bool aiSuggested;
+
+  /// Field names explicitly edited by the dreamer; AI will never overwrite them.
+  final List<String> userEditedFields;
+
+  /// Structured AI interpretation (meaning, symbols, character roles, reflection).
+  final DreamInterpretation? interpretation;
+
+  /// Path to a local `.m4a` voice recording waiting for upload on weak network.
+  final String? localAudioPath;
+
+  /// Active server AI job ID for reconnecting SSE/polling across restarts.
+  final String? pendingJobId;
+
   List<DreamElement> ofKind(ElementKind kind) =>
       elements.where((e) => e.kind == kind).toList();
-  bool get pendingProcessing => status == ProcessingStatus.queued ||
-      status == ProcessingStatus.running;
+  bool get pendingProcessing =>
+      status == ProcessingStatus.queued || status == ProcessingStatus.running;
+  bool get hasServerCover => artwork.startsWith('cover:');
+
   Dream copyWith({
+    String? title,
+    String? description,
     bool? favorite,
     List<DreamElement>? elements,
     Mood? mood,
@@ -123,21 +232,30 @@ class Dream {
     DreamType? type,
     DreamTheme? theme,
     bool? clearTheme,
+    bool? recurring,
     int? lucidity,
     int? vividness,
     String? artwork,
     ProcessingStatus? status,
+    bool? clearStatus,
     bool? aiSuggested,
+    List<String>? userEditedFields,
+    DreamInterpretation? interpretation,
+    String? localAudioPath,
+    bool? clearLocalAudio,
+    String? pendingJobId,
+    bool? clearPendingJobId,
+    DateTime? updatedAt,
   }) => Dream(
     id: id,
-    title: title,
-    description: description,
+    title: title ?? this.title,
+    description: description ?? this.description,
     date: date,
     createdAt: createdAt,
-    updatedAt: DateTime.now().toUtc(),
+    updatedAt: updatedAt ?? DateTime.now().toUtc(),
     mood: clearMood == true ? null : (mood ?? this.mood),
     type: type ?? this.type,
-    recurring: recurring,
+    recurring: recurring ?? this.recurring,
     lucidity: lucidity ?? this.lucidity,
     vividness: vividness ?? this.vividness,
     theme: clearTheme == true ? null : (theme ?? this.theme),
@@ -146,11 +264,19 @@ class Dream {
     artwork: artwork ?? this.artwork,
     demo: demo,
     source: source,
-    status: status ?? this.status,
+    status: clearStatus == true ? null : (status ?? this.status),
     bedtimeTags: bedtimeTags,
     aiSuggested: aiSuggested ?? this.aiSuggested,
+    userEditedFields: userEditedFields ?? this.userEditedFields,
+    interpretation: interpretation ?? this.interpretation,
+    localAudioPath:
+        clearLocalAudio == true ? null : (localAudioPath ?? this.localAudioPath),
+    pendingJobId: clearPendingJobId == true
+        ? null
+        : (pendingJobId ?? this.pendingJobId),
   );
-  Map<String, dynamic> toJson() => {
+
+  Map<String, dynamic> toJson({bool forServer = false}) => {
     'id': id,
     'title': title,
     'description': description,
@@ -171,45 +297,66 @@ class Dream {
     'status': status?.name,
     'bedtimeTags': bedtimeTags.map((t) => t.name).toList(),
     'aiSuggested': aiSuggested,
+    'userEditedFields': userEditedFields,
+    if (interpretation != null) 'interpretation': interpretation!.toJson(),
+    if (!forServer && localAudioPath != null) 'localAudioPath': localAudioPath,
+    if (!forServer && pendingJobId != null) 'pendingJobId': pendingJobId,
   };
+
   factory Dream.fromJson(Map<String, dynamic> j) => Dream(
     id: j['id'] as String,
-    title: j['title'] as String,
-    description: j['description'] as String,
+    title: j['title'] as String? ?? '',
+    description: j['description'] as String? ?? '',
     date: DateTime.parse(j['date'] as String),
     createdAt: DateTime.parse(j['createdAt'] as String),
     updatedAt: DateTime.parse(j['updatedAt'] as String),
-    mood: j['mood'] == null ? null : Mood.values.byName(j['mood'] as String),
-    type: DreamType.values.byName(j['type'] as String),
+    mood: _tryEnum(Mood.values, j['mood'] as String?),
+    type: _tryEnum(DreamType.values, j['type'] as String?) ?? DreamType.normal,
     recurring: j['recurring'] as bool? ?? false,
-    lucidity: j['lucidity'] as int?,
-    vividness: j['vividness'] as int?,
-    theme: j['theme'] == null
-        ? null
-        : DreamTheme.values.byName(j['theme'] as String),
+    lucidity: (j['lucidity'] as num?)?.toInt(),
+    vividness: (j['vividness'] as num?)?.toInt(),
+    theme: _tryEnum(DreamTheme.values, j['theme'] as String?),
     favorite: j['favorite'] as bool? ?? false,
-    artwork: j['artwork'] as String,
+    artwork: j['artwork'] as String? ?? 'moon_library',
     demo: j['demo'] as bool? ?? false,
-    source: j['source'] == null
-        ? DreamSource.typed
-        : DreamSource.values.byName(j['source'] as String),
-    status: j['status'] == null
-        ? null
-        : ProcessingStatus.values.byName(j['status'] as String),
-    bedtimeTags: (j['bedtimeTags'] as List? ?? [])
-        .map((t) => BedtimeTag.values.byName(t as String))
+    source: _tryEnum(DreamSource.values, j['source'] as String?) ??
+        DreamSource.typed,
+    status: _tryEnum(ProcessingStatus.values, j['status'] as String?),
+    bedtimeTags: (j['bedtimeTags'] as List? ?? const [])
+        .map((t) => _tryEnum(BedtimeTag.values, t as String?))
+        .whereType<BedtimeTag>()
         .toList(),
     aiSuggested: j['aiSuggested'] as bool? ?? false,
-    elements: (j['elements'] as List)
+    userEditedFields: (j['userEditedFields'] as List? ?? const [])
+        .whereType<String>()
+        .toList(),
+    interpretation: j['interpretation'] is Map<String, dynamic>
+        ? DreamInterpretation.fromJson(
+            j['interpretation'] as Map<String, dynamic>,
+          )
+        : null,
+    localAudioPath: j['localAudioPath'] as String?,
+    pendingJobId: j['pendingJobId'] as String?,
+    elements: (j['elements'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
         .map(
           (e) => DreamElement(
             id: e['id'] as String,
             name: e['name'] as String,
-            kind: ElementKind.values.byName(e['kind'] as String),
+            kind: _tryEnum(ElementKind.values, e['kind'] as String?) ??
+                ElementKind.symbol,
           ),
         )
         .toList(),
   );
+}
+
+T? _tryEnum<T extends Enum>(List<T> values, String? name) {
+  if (name == null) return null;
+  for (final v in values) {
+    if (v.name == name) return v;
+  }
+  return null;
 }
 
 String dateKey(DateTime d) =>

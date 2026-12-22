@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/asset_precache.dart';
@@ -11,7 +12,9 @@ import '../../core/design.dart';
 import '../../core/internal_page.dart';
 import '../../core/notifications.dart';
 import '../../core/route_surface.dart';
+import '../../data/auth_state.dart';
 import '../../data/providers.dart';
+import '../../data/sync_engine.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -48,6 +51,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final en = ref.watch(englishProvider),
         settings = ref.watch(settingsProvider),
         controller = ref.read(settingsProvider.notifier);
+    final auth = ref.watch(authProvider);
+    final sync = ref.watch(syncStatusProvider).value ?? const SyncStatus();
     final hour = int.tryParse(settings['hour'] ?? '8') ?? 8,
         minute = int.tryParse(settings['minute'] ?? '0') ?? 0;
     Widget toggle(
@@ -130,6 +135,98 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               semanticLabel: 'Маленькие настройки — большие сны',
             ),
           ),
+        DreamSettingsSection(
+          title: tr(en, 'Аккаунт и облако', 'Account & cloud'),
+          icon: CupertinoIcons.person_crop_circle,
+          children: [
+            if (!auth.isAuthenticated)
+              DreamSettingsRow(
+                icon: CupertinoIcons.person_add,
+                iconColor: Palette.lavender,
+                title: tr(en, 'Войти или создать аккаунт', 'Sign in or create account'),
+                subtitle: tr(
+                  en,
+                  'Синхронизация дневника, ИИ-толкование, персонажи и обложки',
+                  'Cloud sync, AI interpretation, characters and dream covers',
+                ),
+                trailing: Icon(
+                  CupertinoIcons.chevron_forward,
+                  size: 14,
+                  color: InternalStyle.muted(context),
+                ),
+                onTap: working ? null : () => context.push('/auth?from=settings'),
+              )
+            else ...[
+              DreamSettingsRow(
+                icon: CupertinoIcons.person_circle_fill,
+                iconColor: Palette.lavender,
+                title: auth.user!.displayName.isNotEmpty
+                    ? auth.user!.displayName
+                    : auth.user!.email,
+                subtitle:
+                    '${auth.user!.email} · ${tr(en, 'с', 'since')} ${formatDate(auth.user!.createdAt, en)}',
+              ),
+              DreamSettingsRow(
+                icon: CupertinoIcons.arrow_2_circlepath,
+                iconColor: sync.online ? Palette.mint : Palette.gold,
+                title: tr(en, 'Синхронизация', 'Cloud sync'),
+                subtitle: sync.syncing
+                    ? tr(en, 'Синхронизирую с сервером…', 'Syncing with server…')
+                    : !sync.online
+                    ? tr(
+                        en,
+                        'Оффлайн · в очереди ${sync.pendingCount}',
+                        'Offline · ${sync.pendingCount} pending',
+                      )
+                    : sync.pendingCount > 0
+                    ? tr(
+                        en,
+                        'Ожидают отправки: ${sync.pendingCount}',
+                        'Waiting to upload: ${sync.pendingCount}',
+                      )
+                    : tr(en, 'Все сны синхронизированы', 'All dreams synced'),
+                trailing: sync.syncing
+                    ? const CupertinoActivityIndicator()
+                    : Icon(
+                        CupertinoIcons.refresh,
+                        size: 16,
+                        color: InternalStyle.accent(context),
+                      ),
+                onTap: working
+                    ? null
+                    : () => run(() async {
+                        await ref.read(syncEngineProvider).syncNow();
+                      }),
+              ),
+              DreamSettingsRow(
+                icon: CupertinoIcons.square_arrow_right,
+                title: tr(en, 'Выйти из аккаунта', 'Sign out'),
+                onTap: working ? null : _signOut,
+              ),
+              DreamSettingsRow(
+                icon: CupertinoIcons.person_badge_minus,
+                title: tr(en, 'Удалить аккаунт', 'Delete account'),
+                destructive: true,
+                onTap: working ? null : _deleteAccount,
+              ),
+            ],
+            DreamSettingsRow(
+              icon: CupertinoIcons.globe,
+              iconColor: Palette.blue,
+              title: tr(en, 'Адрес сервера', 'Server URL'),
+              subtitle: auth.serverUrl.isEmpty
+                  ? tr(en, 'Не задан', 'Not set')
+                  : auth.serverUrl,
+              trailing: Icon(
+                CupertinoIcons.chevron_forward,
+                size: 14,
+                color: InternalStyle.muted(context),
+              ),
+              onTap: working ? null : _editServerUrl,
+            ),
+          ],
+        ),
+        const SizedBox(height: Rhythm.section),
         DreamSettingsSection(
           title: tr(en, 'Утренний ритуал', 'Morning ritual'),
           icon: CupertinoIcons.sunrise,
@@ -248,28 +345,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             DreamSettingsRow(
               icon: CupertinoIcons.cloud_upload,
               iconColor: const Color(0xff9c8bf5),
-              title: tr(en, 'Расшифровка на сервере', 'Server transcription'),
+              title: tr(en, 'ИИ-обработка на сервере', 'Server AI processing'),
               subtitle: tr(
                 en,
-                'Продиктованные сны отправляются на обработку: настроение, персонажи, обложка',
-                'Dictated dreams go for processing: mood, characters, cover',
+                'Расшифровка голоса, толкование сна, распределение персонажей и генерация обложек',
+                'Voice transcription, dream interpretation, character matching and cover generation',
               ),
               trailing: DreamGlassSwitch(
-                label: tr(en, 'Расшифровка на сервере', 'Server transcription'),
-                value: settings['serverProcessing'] == 'true',
+                label: tr(en, 'ИИ-обработка на сервере', 'Server AI processing'),
+                value: settings['serverProcessing'] != 'false',
                 onChanged: working
                     ? null
                     : (v) => run(() => controller.set('serverProcessing', '$v')),
               ),
             ),
-            if (settings['serverProcessing'] != 'true')
+            if (settings['serverProcessing'] == 'false')
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, Rhythm.s, 14, Rhythm.m),
                 child: Text(
                   tr(
                     en,
-                    'Выключено: диктовка сохраняется только на этом устройстве, как текст. Ассистент не включается.',
-                    'Off: dictation stays on this device as text only. The assistant never wakes up.',
+                    'Выключено: сны хранятся локально, ИИ-анализ и генерация обложек не запускаются.',
+                    'Off: dreams stay local only; AI analysis and cover generation will not run.',
                   ),
                   style: TextStyle(
                     fontSize: 12,
@@ -361,6 +458,79 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         if (working) const Center(child: CupertinoActivityIndicator()),
       ],
     );
+  }
+
+  Future<void> _signOut() async {
+    final en = ref.read(englishProvider);
+    if (!await confirm(
+      context,
+      en,
+      tr(en, 'Выйти из аккаунта?', 'Sign out?'),
+      tr(
+        en,
+        'Твои сны останутся на устройстве, но облачная синхронизация и ИИ остановятся до повторного входа.',
+        'Your dreams stay on this device, while cloud sync and AI pause until you sign in again.',
+      ),
+    )) {
+      return;
+    }
+    await run(() => ref.read(authProvider.notifier).logout());
+  }
+
+  Future<void> _deleteAccount() async {
+    final en = ref.read(englishProvider);
+    if (!await confirm(
+      context,
+      en,
+      tr(en, 'Удалить аккаунт навсегда?', 'Delete account permanently?'),
+      tr(
+        en,
+        'Аккаунт, все сны, персонажи и сгенерированные обложки будут безвозвратно удалены с сервера и с этого устройства.',
+        'Your account, all dreams, characters and generated covers will be permanently deleted from the server and this device.',
+      ),
+    )) {
+      return;
+    }
+    await run(() async {
+      await ref.read(authProvider.notifier).deleteAccount();
+      if (mounted) context.go('/auth');
+    });
+  }
+
+  Future<void> _editServerUrl() async {
+    final en = ref.read(englishProvider);
+    final ctrl = TextEditingController(text: ref.read(authProvider).serverUrl);
+    final next = await showCupertinoDialog<String>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: Text(tr(en, 'Адрес сервера', 'Server URL')),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: CupertinoTextField(
+            controller: ctrl,
+            autofocus: true,
+            autocorrect: false,
+            keyboardType: TextInputType.url,
+            placeholder: 'https://api.your-domain.com',
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(tr(en, 'Отмена', 'Cancel')),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: Text(tr(en, 'Сохранить', 'Save')),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (next != null) {
+      await run(() => ref.read(authProvider.notifier).setServerUrl(next));
+    }
   }
 
   Future<void> clear(bool demoOnly) async {

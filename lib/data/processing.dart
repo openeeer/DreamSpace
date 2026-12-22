@@ -1,12 +1,14 @@
 import 'dart:async';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../models/character.dart';
-import '../models/dream.dart';
-import 'providers.dart';
-import 'repository.dart';
+import 'dart:io';
 
-/// Stages the server pipeline will report. The mock advances through them
-/// on a timer; the real service will push the same states from the network.
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/dream.dart';
+import 'api_client.dart';
+import 'auth_state.dart';
+import 'providers.dart';
+
+/// Stages reported by the server AI pipeline.
 enum ProcessingStage {
   transcribe('Расшифровка', 'Transcribing'),
   analyze('Разбор смысла', 'Analyzing'),
@@ -16,9 +18,16 @@ enum ProcessingStage {
   const ProcessingStage(this.ru, this.en);
   final String ru, en;
   String label(bool english) => english ? en : ru;
+
+  static ProcessingStage fromServer(String raw) {
+    for (final s in values) {
+      if (s.name == raw) return s;
+    }
+    return ProcessingStage.analyze;
+  }
 }
 
-/// A single processing job exposed to the UI as a stream of stage updates.
+/// Live stage update consumed by `ProcessingScreen`.
 class ProcessingJob {
   const ProcessingJob({
     required this.dreamId,
@@ -28,97 +37,160 @@ class ProcessingJob {
   });
   final String dreamId;
   final ProcessingStage stage;
+
   /// 0..1 within the current stage.
   final double progress;
   final String? failure;
 }
 
-/// Local stand-in for the future server endpoint. Simulates transcription →
-/// analysis → character matching → cover generation, then applies the result
-/// with the dreamer-first merge policy. The network layer replaces this class
-/// alone; everything downstream stays untouched.
-class MockProcessingService {
-  MockProcessingService(this._ref);
+/// Coordinates real server AI processing (voice transcription -> deterministic
+/// analysis & interpretation -> character distribution -> DreamSpace cover)
+/// with SSE live streaming and automatic HTTP polling fallback for weak networks.
+class DreamProcessingService {
+  DreamProcessingService(this._ref);
   final Ref _ref;
   final _jobs = <String, StreamController<ProcessingJob>>{};
 
-  bool get enabled {
-    // Privacy switch: off by default. When off, dictated dreams are simply
-    // saved as text and never "leave the device".
-    return _ref.read(settingsProvider)['serverProcessing'] == 'true';
+  bool get enabled =>
+      _ref.read(settingsProvider)['serverProcessing'] != 'false';
+
+  bool get canReachServer {
+    final auth = _ref.read(authProvider);
+    final api = _ref.read(apiClientProvider);
+    return enabled && auth.isAuthenticated && api.isConfigured;
   }
 
+  /// Starts or attaches to processing for a text dream.
   Stream<ProcessingJob> process(Dream dream) {
     final existing = _jobs[dream.id];
     if (existing != null) return existing.stream;
     final controller = StreamController<ProcessingJob>.broadcast();
     _jobs[dream.id] = controller;
-    _run(dream, controller);
+    unawaited(_runText(dream, controller));
     return controller.stream;
   }
 
-  Future<void> _run(Dream dream, StreamController<ProcessingJob> controller) async {
-    const durations = [2200, 2600, 2000, 1600]; // per stage, ms
+  /// Uploads a recorded `.m4a` voice file and tracks transcription + full AI pipeline.
+  /// If offline or on weak signal, queues the audio safely in `PendingUploadRows`
+  /// so nothing is ever lost.
+  Stream<ProcessingJob> processAudio(Dream dream, String audioFilePath) {
+    final existing = _jobs[dream.id];
+    if (existing != null) return existing.stream;
+    final controller = StreamController<ProcessingJob>.broadcast();
+    _jobs[dream.id] = controller;
+    unawaited(_runAudio(dream, audioFilePath, controller));
+    return controller.stream;
+  }
+
+  /// Attaches to an already-created server job (e.g., started by SyncEngine).
+  Stream<ProcessingJob> attachJob(String dreamId, String jobId) {
+    final existing = _jobs[dreamId];
+    if (existing != null) return existing.stream;
+    final controller = StreamController<ProcessingJob>.broadcast();
+    _jobs[dreamId] = controller;
+    unawaited(_trackServerJob(dreamId, jobId, controller));
+    return controller.stream;
+  }
+
+  Future<void> _runAudio(
+    Dream dream,
+    String audioFilePath,
+    StreamController<ProcessingJob> controller,
+  ) async {
+    final repo = _ref.read(repositoryProvider);
+    final api = _ref.read(apiClientProvider);
+    final locale = _ref.read(englishProvider) ? 'en' : 'ru';
+
     try {
-      final offline = _ref.read(settingsProvider)['serverProcessing'] != 'true';
-      for (var i = 0; i < ProcessingStage.values.length; i++) {
-        final stage = ProcessingStage.values[i];
-        if (offline && i > 0) {
-          // First stage (transcription) is already on-device mock; the rest
-          // would need the network. Fail into queued state instead.
-          controller.add(
-            ProcessingJob(
-              dreamId: dream.id,
-              stage: ProcessingStage.transcribe,
-              progress: 1,
-              failure: 'offline',
-            ),
-          );
-          await _ref.read(repositoryProvider).setDreamStatus(
-            dream.id,
-            ProcessingStatus.queued,
-          );
-          return;
-        }
-        final duration = durations[i];
-        const steps = 8;
-        for (var s = 0; s <= steps; s++) {
-          await Future<void>.delayed(Duration(milliseconds: duration ~/ steps));
-          controller.add(
-            ProcessingJob(
-              dreamId: dream.id,
-              stage: stage,
-              progress: s / steps,
-            ),
-          );
-        }
-        // The dreamer may edit during processing: re-read before each apply.
-        if (i == 0) {
-          final repo = _ref.read(repositoryProvider);
-          final fresh = (await repo.all())
-              .where((d) => d.id == dream.id)
-              .firstOrNull;
-          if (fresh != null && fresh.description != dream.description) {
-            dream = fresh;
-          }
-        }
+      if (!canReachServer) {
+        await repo.enqueueAudioUpload(
+          dreamId: dream.id,
+          filePath: audioFilePath,
+          dreamDate: dateKey(dream.date),
+          locale: locale,
+        );
+        await repo.setDreamStatus(dream.id, ProcessingStatus.queued);
+        controller.add(
+          ProcessingJob(
+            dreamId: dream.id,
+            stage: ProcessingStage.transcribe,
+            progress: 0,
+            failure: 'offline',
+          ),
+        );
+        return;
       }
-      // Compose the mock result.
-      final repo = _ref.read(repositoryProvider);
-      final result = await _compose(dream);
-      await repo.applyProcessing(dream, result);
-      await repo.setDreamStatus(dream.id, ProcessingStatus.done);
+
       controller.add(
         ProcessingJob(
           dreamId: dream.id,
-          stage: ProcessingStage.artwork,
-          progress: 1,
+          stage: ProcessingStage.transcribe,
+          progress: 0.08,
         ),
       );
+
+      final job = await api.uploadDreamAudio(
+        dreamId: dream.id,
+        filePath: audioFilePath,
+        dreamDate: dateKey(dream.date),
+        locale: locale,
+        onSendProgress: (sent, total) {
+          if (total > 0 && !controller.isClosed) {
+            controller.add(
+              ProcessingJob(
+                dreamId: dream.id,
+                stage: ProcessingStage.transcribe,
+                progress: (sent / total * 0.45).clamp(0.05, 0.45),
+              ),
+            );
+          }
+        },
+      );
+
+      // Upload succeeded -> remove local copy and track server job.
+      await repo.removeAudioUpload(dream.id);
+      try {
+        final f = File(audioFilePath);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+
+      await repo.setDreamStatus(
+        dream.id,
+        ProcessingStatus.running,
+        pendingJobId: job.id,
+        fromSync: true,
+      );
+      await _trackServerJob(dream.id, job.id, controller, closeOnDone: false);
+    } on ApiException catch (e) {
+      if (e.isRetryable) {
+        await repo.enqueueAudioUpload(
+          dreamId: dream.id,
+          filePath: audioFilePath,
+          dreamDate: dateKey(dream.date),
+          locale: locale,
+        );
+        await repo.setDreamStatus(dream.id, ProcessingStatus.queued);
+        controller.add(
+          ProcessingJob(
+            dreamId: dream.id,
+            stage: ProcessingStage.transcribe,
+            progress: 0,
+            failure: 'offline',
+          ),
+        );
+      } else {
+        await repo.setDreamStatus(dream.id, ProcessingStatus.failed);
+        controller.add(
+          ProcessingJob(
+            dreamId: dream.id,
+            stage: ProcessingStage.transcribe,
+            progress: 0,
+            failure: e.message,
+          ),
+        );
+      }
     } catch (e) {
-      await _ref
-          .read(repositoryProvider)
-          .setDreamStatus(dream.id, ProcessingStatus.failed);
+      await repo.setDreamStatus(dream.id, ProcessingStatus.failed);
       controller.add(
         ProcessingJob(
           dreamId: dream.id,
@@ -133,119 +205,262 @@ class MockProcessingService {
     }
   }
 
-  /// Builds a deterministic, plausible result from the dream text: mood and
-  /// theme from keyword heuristics, characters matched against existing
-  /// profiles, a cover picked by stable hash.
-  Future<ProcessingResult> _compose(Dream dream) async {
-    final en = _ref.read(englishProvider);
+  Future<void> _runText(
+    Dream dream,
+    StreamController<ProcessingJob> controller,
+  ) async {
     final repo = _ref.read(repositoryProvider);
-    final text = normalize('${dream.title} ${dream.description}');
-    final characters = (await repo.characters())
-        .where((c) => text.contains(normalize(c.name)))
-        .toList();
-    final existingElements = await repo.elements();
-    final knownCharacterNames = {
-      for (final e in existingElements.where((e) => e.kind == ElementKind.character))
-        normalize(e.name),
-    };
+    final api = _ref.read(apiClientProvider);
+    final locale = _ref.read(englishProvider) ? 'en' : 'ru';
 
-    // A "new" character: a capitalized word not yet known to the journal.
-    final newNames = RegExp(r'\b[А-ЯЁA-Z][а-яёa-zё]{2,}\b')
-        .allMatches(dream.description)
-        .map((m) => m.group(0)!)
-        .map(normalize)
-        .where(
-          (n) => !knownCharacterNames.contains(n) &&
-              text.contains(n) &&
-              n.length > 3,
-        )
-        .take(2)
-        .toList();
+    try {
+      // If there's a pending local audio file for this dream, upload it instead.
+      final fresh = await repo.byId(dream.id) ?? dream;
+      if (fresh.localAudioPath != null &&
+          await File(fresh.localAudioPath!).exists()) {
+        await _runAudio(fresh, fresh.localAudioPath!, controller);
+        return;
+      }
 
-    final matches = [
-      for (final c in characters)
-        CharacterMatch(
-          dreamId: dream.id,
-          candidateId: c.id,
-          candidateName: c.name,
-          confidence: .9,
-        ),
-    ];
-
-    final mood = _guessMood(text);
-    final theme = _guessTheme(text);
-    final hash = dream.id.hashCode;
-    final artwork = artworkIds[hash.abs() % artworkIds.length];
-
-    return ProcessingResult(
-      mood: mood,
-      // Dream type is a judgment call the dreamer makes; the assistant
-      // suggesting "nightmare" would quietly re-label their experience.
-      type: null,
-      theme: theme,
-      lucidity: null, // dreamer-first: never AI-assigned
-      vividness: 40 + (hash.abs() % 60),
-      artwork: artwork,
-      elements: [
-        for (final n in newNames)
-          DreamElement(
-            id: 'ai-${dream.id}-${n.hashCode.abs()}',
-            name: n[0].toUpperCase() + n.substring(1),
-            kind: ElementKind.character,
+      if (!canReachServer) {
+        await repo.setDreamStatus(dream.id, ProcessingStatus.queued);
+        controller.add(
+          ProcessingJob(
+            dreamId: dream.id,
+            stage: ProcessingStage.analyze,
+            progress: 0,
+            failure: 'offline',
           ),
-        DreamElement(
-          id: 'ai-${dream.id}-star',
-          name: en ? 'Stars' : 'Звёзды',
-          kind: ElementKind.symbol,
+        );
+        return;
+      }
+
+      // Reconnect if we already have an active server jobId.
+      if (fresh.pendingJobId != null && fresh.pendingJobId!.isNotEmpty) {
+        await _trackServerJob(
+          dream.id,
+          fresh.pendingJobId!,
+          controller,
+          closeOnDone: false,
+        );
+        return;
+      }
+
+      controller.add(
+        ProcessingJob(
+          dreamId: dream.id,
+          stage: ProcessingStage.analyze,
+          progress: 0.1,
         ),
-      ],
-      matches: matches,
+      );
+
+      // Push the latest local dream first so the server has its exact text & tags.
+      final synced = await _ref.read(syncEngineProvider).syncNow();
+      if (!synced) {
+        await repo.setDreamStatus(dream.id, ProcessingStatus.queued);
+        controller.add(
+          ProcessingJob(
+            dreamId: dream.id,
+            stage: ProcessingStage.analyze,
+            progress: 0,
+            failure: 'offline',
+          ),
+        );
+        return;
+      }
+
+      final job = await api.processDream(dreamId: dream.id, locale: locale);
+      await repo.setDreamStatus(
+        dream.id,
+        ProcessingStatus.running,
+        pendingJobId: job.id,
+        fromSync: true,
+      );
+      await _trackServerJob(dream.id, job.id, controller, closeOnDone: false);
+    } on ApiException catch (e) {
+      if (e.isRetryable) {
+        await repo.setDreamStatus(dream.id, ProcessingStatus.queued);
+        controller.add(
+          ProcessingJob(
+            dreamId: dream.id,
+            stage: ProcessingStage.analyze,
+            progress: 0,
+            failure: 'offline',
+          ),
+        );
+      } else {
+        await repo.setDreamStatus(dream.id, ProcessingStatus.failed);
+        controller.add(
+          ProcessingJob(
+            dreamId: dream.id,
+            stage: ProcessingStage.analyze,
+            progress: 0,
+            failure: e.message,
+          ),
+        );
+      }
+    } catch (e) {
+      await repo.setDreamStatus(dream.id, ProcessingStatus.failed);
+      controller.add(
+        ProcessingJob(
+          dreamId: dream.id,
+          stage: ProcessingStage.analyze,
+          progress: 0,
+          failure: '$e',
+        ),
+      );
+    } finally {
+      if (!controller.isClosed) await controller.close();
+      _jobs.remove(dream.id);
+    }
+  }
+
+  Future<void> _trackServerJob(
+    String dreamId,
+    String jobId,
+    StreamController<ProcessingJob> controller, {
+    bool closeOnDone = true,
+  }) async {
+    final api = _ref.read(apiClientProvider);
+    var terminal = false;
+
+    try {
+      // Primary channel: real-time SSE stream.
+      try {
+        await for (final ev in api.streamJobEvents(jobId)) {
+          if (controller.isClosed) return;
+          terminal = await _handleSnapshot(dreamId, ev, controller);
+          if (terminal) return;
+        }
+      } catch (_) {
+        // Weak connection dropped SSE -> fall through seamlessly to HTTP polling!
+      }
+
+      // Fallback channel: resilient HTTP polling every 2.5s up to ~3 minutes.
+      for (var attempt = 0; attempt < 72 && !terminal; attempt++) {
+        if (controller.isClosed) return;
+        try {
+          final snap = await api.getJob(jobId);
+          terminal = await _handleSnapshot(dreamId, snap, controller);
+          if (terminal) return;
+        } on ApiException catch (e) {
+          if (!e.isRetryable) {
+            await _ref
+                .read(repositoryProvider)
+                .setDreamStatus(
+                  dreamId,
+                  ProcessingStatus.failed,
+                  clearPendingJobId: true,
+                );
+            controller.add(
+              ProcessingJob(
+                dreamId: dreamId,
+                stage: ProcessingStage.analyze,
+                progress: 0,
+                failure: e.message,
+              ),
+            );
+            return;
+          }
+          // Network blip: surface calm offline state, keep retrying.
+          controller.add(
+            ProcessingJob(
+              dreamId: dreamId,
+              stage: ProcessingStage.analyze,
+              progress: 0.5,
+              failure: 'offline',
+            ),
+          );
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 2500));
+      }
+    } finally {
+      if (closeOnDone) {
+        if (!controller.isClosed) await controller.close();
+        _jobs.remove(dreamId);
+      }
+    }
+  }
+
+  Future<bool> _handleSnapshot(
+    String dreamId,
+    ServerJobSnapshot snap,
+    StreamController<ProcessingJob> controller,
+  ) async {
+    final stage = ProcessingStage.fromServer(snap.stage);
+    if (snap.status == 'done') {
+      // Pull full delta (dream + interpretation + elements + character matches).
+      await _ref.read(syncEngineProvider).syncNow();
+      final repo = _ref.read(repositoryProvider);
+      final updated = await repo.byId(dreamId);
+      if (updated != null && updated.hasServerCover) {
+        // Warm cover cache in background for instant rendering on DetailScreen.
+        unawaited(
+          _ref.read(coverCacheProvider).resolve(updated.artwork, thumb: true),
+        );
+        unawaited(
+          _ref.read(coverCacheProvider).resolve(updated.artwork, thumb: false),
+        );
+      }
+      await repo.setDreamStatus(
+        dreamId,
+        ProcessingStatus.done,
+        clearPendingJobId: true,
+        fromSync: true,
+      );
+      controller.add(
+        ProcessingJob(
+          dreamId: dreamId,
+          stage: ProcessingStage.artwork,
+          progress: 1.0,
+        ),
+      );
+      return true;
+    }
+
+    if (snap.status == 'failed') {
+      await _ref
+          .read(repositoryProvider)
+          .setDreamStatus(
+            dreamId,
+            ProcessingStatus.failed,
+            clearPendingJobId: true,
+            fromSync: true,
+          );
+      controller.add(
+        ProcessingJob(
+          dreamId: dreamId,
+          stage: stage,
+          progress: 0,
+          failure: snap.error ?? 'failed',
+        ),
+      );
+      return true;
+    }
+
+    controller.add(
+      ProcessingJob(
+        dreamId: dreamId,
+        stage: stage,
+        progress: snap.progress.clamp(0.0, 1.0),
+      ),
     );
+    return false;
   }
 
-  Mood? _guessMood(String text) {
-    const keywords = <Mood, List<String>>{
-      Mood.anxious: ['бег', 'погон', 'опозда', 'тревог', 'chase', 'anxious'],
-      Mood.scary: ['страх', 'кошмар', 'темнот', 'scary', 'dark'],
-      Mood.peaceful: ['тих', 'спокой', 'мир', 'peace', 'calm'],
-      Mood.happy: ['радост', 'счаст', 'лет', 'happy', 'joy'],
-      Mood.strange: ['странн', 'необычн', 'surreal', 'strange'],
-      Mood.mysterious: ['тайн', 'секрет', 'mystery', 'secret'],
-    };
-    for (final entry in keywords.entries) {
-      for (final k in entry.value) {
-        if (text.contains(k)) return entry.key;
-      }
+  void dispose() {
+    for (final c in _jobs.values) {
+      if (!c.isClosed) unawaited(c.close());
     }
-    return null;
-  }
-
-  DreamTheme? _guessTheme(String text) {
-    const keywords = <DreamTheme, List<String>>{
-      DreamTheme.nature: ['лес', 'море', 'океан', 'дерев', 'forest', 'ocean'],
-      DreamTheme.adventure: ['пут', 'дорог', 'поезд', 'journey', 'train'],
-      DreamTheme.everyday: ['дом', 'работ', 'школ', 'home', 'work'],
-      DreamTheme.surreal: ['летал', 'парил', 'flying', 'floating'],
-      DreamTheme.relationships: ['мам', 'друг', 'сестр', 'муж', 'friend'],
-    };
-    for (final entry in keywords.entries) {
-      for (final k in entry.value) {
-        if (text.contains(k)) return entry.key;
-      }
-    }
-    return null;
+    _jobs.clear();
   }
 }
 
-final processingServiceProvider = Provider<MockProcessingService>((ref) {
-  final service = MockProcessingService(ref);
-  ref.onDispose(() => service.dispose());
+final processingServiceProvider = Provider<DreamProcessingService>((ref) {
+  final service = DreamProcessingService(ref);
+  ref.onDispose(service.dispose);
   return service;
 });
-
-extension on MockProcessingService {
-  void dispose() {}
-}
 
 /// Character co-appearance: which characters share dreams, how often.
 /// Computed from links — no extra storage, grows with the journal.

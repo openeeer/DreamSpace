@@ -1,0 +1,8 @@
+openeeer.space {
+    encode gzip
+
+    # SSE streams must flush immediately without proxy buffering
+    reverse_proxy 127.0.0.1:8080 {
+        flush_interval -1
+    }
+}

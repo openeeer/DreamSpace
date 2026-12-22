@@ -105,7 +105,7 @@ void main() {
       await tester.tap(haptics);
       await settle();
       final serverProc = find.byWidgetPredicate(
-        (w) => w is DreamGlassSwitch && w.label == 'Расшифровка на сервере',
+        (w) => w is DreamGlassSwitch && w.label == 'ИИ-обработка на сервере',
       );
       await tester.scrollUntilVisible(
         serverProc,
@@ -114,9 +114,10 @@ void main() {
       );
       await tester.tap(serverProc);
       await settle();
-      expect(container.read(settingsProvider)['serverProcessing'], 'true');
+      expect(container.read(settingsProvider)['serverProcessing'], 'false');
       await tester.tap(serverProc);
       await settle();
+      expect(container.read(settingsProvider)['serverProcessing'], 'true');
       router.pop();
       await settle();
       final dreams = (await tester.runAsync(repo.all))!;

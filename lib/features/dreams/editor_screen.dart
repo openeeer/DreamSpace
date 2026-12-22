@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/design.dart';
 import '../../core/internal_page.dart';
 import '../../core/native_glass.dart';
+import '../../data/processing.dart';
 import '../../data/providers.dart';
 import '../../models/dream.dart';
 
@@ -98,8 +99,22 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
     }
   }
 
-  Dream _value({bool finalSave = false}) {
+  Dream _value({bool finalSave = false, ProcessingStatus? overrideStatus}) {
     final en = ref.read(englishProvider), now = DateTime.now().toUtc();
+    final edited = <String>{
+      ...?original?.userEditedFields,
+      if (title.text.trim().isNotEmpty &&
+          title.text.trim() != 'Без названия' &&
+          title.text.trim() != 'Untitled dream')
+        'title',
+      if (mood != null) 'mood',
+      if (type != DreamType.normal) 'type',
+      if (theme != null) 'theme',
+      if (lucidity != null) 'lucidity',
+      if (vividness != null) 'vividness',
+      if (recurring) 'recurring',
+      if (artwork != (original?.artwork ?? artworkIds.first)) 'artwork',
+    };
     return Dream(
       id: id,
       title: title.text.trim().isEmpty && finalSave
@@ -120,9 +135,13 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
       favorite: favorite,
       demo: original?.demo ?? false,
       source: original?.source ?? DreamSource.typed,
-      status: original?.status,
+      status: overrideStatus ?? original?.status,
       bedtimeTags: [...bedtimeTags],
       aiSuggested: original?.aiSuggested ?? false,
+      userEditedFields: edited.toList(),
+      interpretation: original?.interpretation,
+      localAudioPath: original?.localAudioPath,
+      pendingJobId: original?.pendingJobId,
     );
   }
 
@@ -181,7 +200,17 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
     });
     try {
       await pending;
-      await ref.read(repositoryProvider).save(_value(finalSave: true));
+      final processing = ref.read(processingServiceProvider);
+      final shouldAutoProcess =
+          processing.canReachServer &&
+          (original == null ||
+              (original!.interpretation == null &&
+                  !original!.pendingProcessing));
+      final savedDream = _value(
+        finalSave: true,
+        overrideStatus: shouldAutoProcess ? ProcessingStatus.queued : null,
+      );
+      await ref.read(repositoryProvider).save(savedDream);
       if (mounted) setState(() => saved = true);
       await ref.read(repositoryProvider).clearDraft();
       if (!mounted) return;
@@ -207,7 +236,10 @@ class _EditorScreenState extends ConsumerState<EditorScreen>
       overlay.remove();
       overlay.dispose();
       if (mounted) {
-        if (context.canPop()) {
+        if (shouldAutoProcess) {
+          processing.process(savedDream);
+          context.go('/processing/${savedDream.id}');
+        } else if (context.canPop()) {
           context.pop();
         } else {
           context.go('/home');

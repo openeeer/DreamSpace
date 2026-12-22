@@ -117,7 +117,7 @@ void main() {
         );
         await settle();
       }
-      expect(router.routeInformationProvider.value.uri.path, '/home');
+      expect(router.routeInformationProvider.value.uri.path, '/auth');
       expect(container.read(settingsProvider)['onboarded'], 'true');
       expect(
         (await tester.runAsync(
@@ -125,6 +125,10 @@ void main() {
         ))!.any((row) => row.key == 'onboarded' && row.value == 'true'),
         isTrue,
       );
+      await tester.tap(find.text('Пропустить'));
+      await settle();
+      expect(router.routeInformationProvider.value.uri.path, '/home');
+      expect(container.read(settingsProvider)['authSkipped'], 'true');
       await tester.runAsync(
         () =>
             container.read(settingsProvider.notifier).set('onboarded', 'false'),

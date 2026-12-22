@@ -14,9 +14,11 @@ import 'core/native_tab_bar.dart';
 import 'core/native_glass.dart';
 import 'core/route_surface.dart';
 import 'core/notifications.dart';
+import 'data/auth_state.dart';
 import 'data/database.dart';
 import 'data/providers.dart';
 import 'data/repository.dart';
+import 'features/auth/auth_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/dreams/journal_screen.dart';
 import 'features/dreams/editor_screen.dart';
@@ -66,7 +68,15 @@ Future<LaunchDestination> initializeDreamSpace() async {
       overrides: [repositoryProvider.overrideWithValue(repo)],
     );
     container.read(settingsProvider.notifier).load(settings);
-    final router = createRouter(settings['onboarded'] == 'true');
+    final onboarded = settings['onboarded'] == 'true';
+    final hasSession = (settings['authUserJson'] ?? '').isNotEmpty;
+    final skippedAuth = settings['authSkipped'] == 'true';
+    final router = createRouter(
+      onboarded,
+      needsAuth: onboarded && !hasSession && !skippedAuth,
+    );
+    // Start auth refresh & offline-first sync engine non-blockingly after launch.
+    unawaited(container.read(authProvider.notifier).bootstrap());
     // Notification setup can take longer than local database setup. It must not
     // hold the first frame or add another wait after the launch animation.
     unawaited(initializeReminders(settings, router));
@@ -113,15 +123,28 @@ Future<void> initializeReminders(
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
-GoRouter createRouter(bool onboarded) => GoRouter(
+GoRouter createRouter(bool onboarded, {bool needsAuth = false}) => GoRouter(
   navigatorKey: _rootNavigatorKey,
-  initialLocation: onboarded ? '/home' : '/onboarding',
+  initialLocation: !onboarded
+      ? '/onboarding'
+      : (needsAuth ? '/auth' : '/home'),
   routes: [
     GoRoute(
       path: '/onboarding',
       parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) =>
           dreamRoute(context, state, const OnboardingScreen()),
+    ),
+    GoRoute(
+      path: '/auth',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) => dreamRoute(
+        context,
+        state,
+        AuthScreen(
+          fromSettings: state.uri.queryParameters['from'] == 'settings',
+        ),
+      ),
     ),
     StatefulShellRoute(
       navigatorContainerBuilder: (context, shell, children) => Stack(
