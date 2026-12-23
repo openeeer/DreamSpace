@@ -255,13 +255,10 @@ class _DictationScreenState extends ConsumerState<DictationScreen>
       );
 
       final repo = ref.read(repositoryProvider);
-      await repo.save(dream);
-      await repo.enqueueAudioUpload(
-        dreamId: dream.id,
-        filePath: recordedPath,
-        dreamDate: dateKey(now),
-        locale: en ? 'en' : 'ru',
-      );
+      // Save locally first without pushing an empty placeholder dream to the
+      // outbox; processAudio uploads the audio directly (and queues it into
+      // PendingUploadRows automatically if offline or on weak signal).
+      await repo.save(dream, fromSync: true);
       if (!mounted) return;
 
       final processing = ref.read(processingServiceProvider);

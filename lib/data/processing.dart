@@ -389,9 +389,23 @@ class DreamProcessingService {
   ) async {
     final stage = ProcessingStage.fromServer(snap.stage);
     if (snap.status == 'done') {
-      // Pull full delta (dream + interpretation + elements + character matches).
-      await _ref.read(syncEngineProvider).syncNow();
       final repo = _ref.read(repositoryProvider);
+      // Apply the finished dream payload from the job response immediately so
+      // the user always sees the transcript, interpretation, and cover right away.
+      if (snap.dreamJson != null) {
+        try {
+          final remoteDream = Dream.fromJson(snap.dreamJson!).copyWith(
+            status: ProcessingStatus.done,
+            clearLocalAudio: true,
+            clearPendingJobId: true,
+          );
+          await repo.save(remoteDream, fromSync: true);
+        } catch (_) {}
+      }
+      // Pull full delta (character matches, elements, updated sync cursor).
+      try {
+        await _ref.read(syncEngineProvider).syncNow();
+      } catch (_) {}
       final updated = await repo.byId(dreamId);
       if (updated != null && updated.hasServerCover) {
         // Warm cover cache in background for instant rendering on DetailScreen.

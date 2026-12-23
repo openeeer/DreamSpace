@@ -787,13 +787,28 @@ class DreamRepository {
       final name = (e['name'] as String? ?? '').trim();
       final kind = e['kind'] as String? ?? 'symbol';
       if (name.isEmpty) continue;
+      final norm = normalize(name);
+      final conflict = await (db.select(
+        db.elementRows,
+      )..where((t) => t.normalized.equals(norm) & t.kind.equals(kind)))
+          .getSingleOrNull();
+      if (conflict != null && conflict.id != id) {
+        // Local element (e.g. from demo seed) already owns this (normalized, kind).
+        // Update its display name in place instead of tripping the UNIQUE constraint.
+        await (db.update(
+          db.elementRows,
+        )..where((t) => t.id.equals(conflict.id))).write(
+          ElementRowsCompanion(name: Value(name)),
+        );
+        continue;
+      }
       await db
           .into(db.elementRows)
           .insertOnConflictUpdate(
             ElementRowsCompanion.insert(
               id: id,
               name: name,
-              normalized: normalize(name),
+              normalized: norm,
               kind: kind,
             ),
           );

@@ -130,4 +130,62 @@ void main() {
 
     await db.close();
   });
+
+  test('Remote pull handles server element colliding with local demo element (UNIQUE normalized, kind)', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repo = DreamRepository(db);
+    await repo.initialize(); // Seeds demo dreams including 'Часы' (demo-symbol-часы)
+
+    final now = DateTime.now().toUtc().toIso8601String();
+    await repo.applyRemotePull({
+      'elements': [
+        {
+          'id': 'server-uuid-clock',
+          'name': 'Часы',
+          'kind': 'symbol',
+          'updatedAt': now,
+        },
+        {
+          'id': 'server-uuid-rabbits',
+          'name': 'Зайцы',
+          'kind': 'character',
+          'updatedAt': now,
+        },
+      ],
+      'dreams': [
+        {
+          'id': 'voice-dream-1',
+          'title': 'Игра с большими зайцами',
+          'description': 'Я бегал по полю с большими зайцами и смотрел на часы.',
+          'date': '2026-12-23',
+          'createdAt': now,
+          'updatedAt': now,
+          'type': 'normal',
+          'status': 'done',
+          'artwork': 'cover:cfcc0589-9f9a-48d5-b7de-b9fda431f40c',
+          'elements': [
+            {'id': 'server-uuid-clock', 'name': 'Часы', 'kind': 'symbol'},
+            {'id': 'server-uuid-rabbits', 'name': 'Зайцы', 'kind': 'character'},
+          ],
+          'interpretation': {
+            'summary': 'Лёгкий и живой сон о свободе и игре.',
+            'meaning': 'Большие зайцы символизируют энергию и спонтанность.',
+            'symbolMeanings': [
+              {'symbol': 'Часы', 'meaning': 'Ощущение течения времени.'},
+            ],
+            'characterRoles': [],
+          },
+        },
+      ],
+    });
+
+    final loaded = await repo.byId('voice-dream-1');
+    expect(loaded, isNotNull);
+    expect(loaded!.title, 'Игра с большими зайцами');
+    expect(loaded.artwork, 'cover:cfcc0589-9f9a-48d5-b7de-b9fda431f40c');
+    expect(loaded.interpretation?.summary, 'Лёгкий и живой сон о свободе и игре.');
+    expect(loaded.elements.map((e) => e.name), containsAll(['Часы', 'Зайцы']));
+
+    await db.close();
+  });
 }

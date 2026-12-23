@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/cupertino.dart';
@@ -10,6 +11,8 @@ import '../../core/design.dart';
 import '../../core/internal_page.dart';
 import '../../core/native_glass.dart';
 import '../../core/route_surface.dart';
+import '../../data/auth_state.dart';
+import '../../data/processing.dart';
 import '../../data/providers.dart';
 import '../../models/dream.dart';
 import '../dream_map/map_screen.dart';
@@ -38,6 +41,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     scroll.dispose();
     pages.dispose();
     super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (ref.read(settingsProvider)['haptics'] != 'false') {
+      HapticFeedback.lightImpact();
+    }
+    final auth = ref.read(authProvider);
+    if (auth.isAuthenticated && auth.isServerConfigured) {
+      await ref.read(syncEngineProvider).syncNow();
+      final repo = ref.read(repositoryProvider);
+      final latest = await repo.all();
+      final processing = ref.read(processingServiceProvider);
+      final cache = ref.read(coverCacheProvider);
+      for (final d in latest.take(5)) {
+        if (d.hasServerCover) {
+          unawaited(cache.resolve(d.artwork, thumb: true));
+        }
+        if (d.pendingProcessing && processing.canReachServer) {
+          if (d.pendingJobId != null && d.pendingJobId!.isNotEmpty) {
+            processing.attachJob(d.id, d.pendingJobId!);
+          } else {
+            processing.process(d);
+          }
+        }
+      }
+    } else {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    }
   }
 
   @override
@@ -109,10 +140,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     parent: AlwaysScrollableScrollPhysics(),
                   ),
                   slivers: [
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: MediaQuery.paddingOf(context).top),
+                    ),
+                    CupertinoSliverRefreshControl(
+                      onRefresh: _refresh,
+                    ),
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
                         Rhythm.gutter,
-                        MediaQuery.paddingOf(context).top + 20,
+                        20,
                         Rhythm.gutter,
                         MediaQuery.viewPaddingOf(context).bottom + 122,
                       ),
