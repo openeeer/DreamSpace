@@ -50,20 +50,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final auth = ref.read(authProvider);
     if (auth.isAuthenticated && auth.isServerConfigured) {
       await ref.read(syncEngineProvider).syncNow();
+      await ref.read(processingServiceProvider).restoreActiveJobs();
       final repo = ref.read(repositoryProvider);
       final latest = await repo.all();
-      final processing = ref.read(processingServiceProvider);
       final cache = ref.read(coverCacheProvider);
       for (final d in latest.take(5)) {
         if (d.hasServerCover) {
           unawaited(cache.resolve(d.artwork, thumb: true));
-        }
-        if (d.pendingProcessing && processing.canReachServer) {
-          if (d.pendingJobId != null && d.pendingJobId!.isNotEmpty) {
-            processing.attachJob(d.id, d.pendingJobId!);
-          } else {
-            processing.process(d);
-          }
         }
       }
     } else {
@@ -638,122 +631,198 @@ class _Heading extends StatelessWidget {
   }
 }
 
-class _HeroDream extends StatelessWidget {
+class _HeroDream extends ConsumerWidget {
   const _HeroDream(this.dream, {required this.en});
   final Dream dream;
   final bool en;
   @override
-  Widget build(BuildContext context) => _Pressable(
-    onPressed: () => context.push('/dream/${dream.id}'),
-    label: dreamTitle(dream, en),
-    child: _Glass(
-      padding: EdgeInsets.zero,
-      radius: 24,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(child: DreamArtwork(dream.artwork, radius: 24)),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color(0xf0080e29),
-                  Color(0xd0080e29),
-                  Color(0x10080e29),
-                ],
-                stops: [0, .42, 1],
+  Widget build(BuildContext context, WidgetRef ref) {
+    final proc = ref.watch(dreamProcessingStateProvider(dream.id));
+    final isProcessing = dream.pendingProcessing || (proc?.isActive ?? false);
+    final isFailed =
+        (proc?.isFailed ?? false) || dream.status == ProcessingStatus.failed;
+    final titleReady = hasGeneratedTitle(dream);
+    final artworkLoading = isDreamArtworkLoading(dream, proc);
+    final displayTitle = titleReady
+        ? dream.title
+        : isProcessing
+        ? tr(en, 'Обрабатывается…', 'Processing…')
+        : dreamTitle(dream, en);
+    final stageHint = isProcessing || isFailed
+        ? (proc?.statusSummary(en) ??
+              (dream.source == DreamSource.dictated &&
+                      dream.description.trim().isEmpty
+                  ? tr(en, 'Расшифровываем запись…', 'Transcribing recording…')
+                  : tr(en, 'Анализируем сон…', 'Analyzing dream…')))
+        : null;
+    final openProcessing =
+        (isProcessing && dream.description.trim().isEmpty) || isFailed;
+
+    return _Pressable(
+      onPressed: () => context.push(
+        openProcessing ? '/processing/${dream.id}' : '/dream/${dream.id}',
+      ),
+      label: displayTitle,
+      child: _Glass(
+        padding: EdgeInsets.zero,
+        radius: 24,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: DreamArtwork(
+                dream.artwork,
+                radius: 24,
+                loading: artworkLoading,
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  formatDate(dream.date, en),
-                  style: const TextStyle(fontSize: 12, color: HomeStyle.muted),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0xf0080e29),
+                    Color(0xd0080e29),
+                    Color(0x10080e29),
+                  ],
+                  stops: [0, .42, 1],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  dreamTitle(dream, en),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: display(
-                    21,
-                  ).copyWith(color: HomeStyle.text, height: 1.1),
-                ),
-                const SizedBox(height: 6),
-                Expanded(
-                  child: FractionallySizedBox(
-                    widthFactor: .67,
-                    alignment: Alignment.topLeft,
-                    child: LayoutBuilder(
-                      builder: (context, c) => Text(
-                        dream.description,
-                        maxLines:
-                            (c.maxHeight /
-                                    MediaQuery.textScalerOf(
-                                      context,
-                                    ).scale(18.2))
-                                .floor()
-                                .clamp(1, 3),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    formatDate(dream.date, en),
+                    style: const TextStyle(fontSize: 12, color: HomeStyle.muted),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 260),
+                          child: Text(
+                            displayTitle,
+                            key: ValueKey(displayTitle),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: display(
+                              21,
+                            ).copyWith(color: HomeStyle.text, height: 1.1),
+                          ),
+                        ),
+                      ),
+                      if (isProcessing) ...[
+                        const SizedBox(width: 8),
+                        const CupertinoActivityIndicator(
+                          radius: 7.5,
+                          color: Palette.lavender,
+                        ),
+                      ] else if (isFailed) ...[
+                        const SizedBox(width: 8),
+                        const Icon(
+                          CupertinoIcons.exclamationmark_circle_fill,
+                          size: 16,
+                          color: Color(0xffff8a98),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  if (stageHint != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        stageHint,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          height: 1.4,
-                          color: HomeStyle.muted,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: isFailed
+                              ? const Color(0xffff9aa6)
+                              : Palette.lavender,
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: FractionallySizedBox(
+                      widthFactor: .67,
+                      alignment: Alignment.topLeft,
+                      child: LayoutBuilder(
+                        builder: (context, c) => Text(
+                          dream.description,
+                          maxLines:
+                              (c.maxHeight /
+                                      MediaQuery.textScalerOf(
+                                        context,
+                                      ).scale(18.2))
+                                  .floor()
+                                  .clamp(1, 3),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            color: HomeStyle.muted,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 5,
-                        children: [
-                          if (dream.mood != null)
-                            _Pill(dream.mood!.label(en), moodColor(dream.mood)),
-                          _Pill(dream.type.label(en), Palette.lavender),
-                        ],
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 5,
+                          children: [
+                            if (dream.mood != null)
+                              _Pill(
+                                dream.mood!.label(en),
+                                moodColor(dream.mood),
+                              ),
+                            if (!isProcessing || dream.mood != null)
+                              _Pill(dream.type.label(en), Palette.lavender),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Palette.lavender.withValues(alpha: .16),
-                        border: Border.all(color: HomeStyle.border),
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Palette.lavender.withValues(alpha: .16),
+                          border: Border.all(color: HomeStyle.border),
+                        ),
+                        child: const Icon(
+                          CupertinoIcons.chevron_right,
+                          color: HomeStyle.text,
+                          size: 17,
+                        ),
                       ),
-                      child: const Icon(
-                        CupertinoIcons.chevron_right,
-                        color: HomeStyle.text,
-                        size: 17,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: HomeStyle.border),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: HomeStyle.border),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Pill extends StatelessWidget {

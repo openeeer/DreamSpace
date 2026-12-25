@@ -94,8 +94,11 @@ func (s *Server) Router() http.Handler {
 
 			r.Post("/dreams/{id}/audio", s.handleUploadAudio)
 			r.Post("/dreams/{id}/process", s.handleProcessDream)
+			r.Get("/dreams/{id}/job", s.handleGetDreamJob)
+			r.Post("/dreams/{id}/retry-failed", s.handleRetryDreamJob)
 
 			r.Get("/jobs/{jobId}", s.handleGetJob)
+			r.Post("/jobs/{jobId}/retry", s.handleRetryJob)
 			r.Get("/jobs/{jobId}/events", s.handleJobEvents)
 
 			r.Get("/covers/{coverId}", s.handleGetCover)
@@ -401,6 +404,56 @@ func (s *Server) handleGetJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, job)
 }
 
+func (s *Server) handleGetDreamJob(w http.ResponseWriter, r *http.Request) {
+	uid := userIDFromContext(r.Context())
+	dreamID := strings.TrimSpace(chi.URLParam(r, "id"))
+	job, err := s.jobMgr.GetLatestJobForDream(r.Context(), uid, dreamID)
+	if err != nil {
+		if errors.Is(err, jobs.ErrJobNotFound) {
+			writeError(w, http.StatusNotFound, "job_not_found", "No processing job for dream")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "db_error", "Could not load job")
+		return
+	}
+	writeJSON(w, http.StatusOK, job)
+}
+
+func (s *Server) handleRetryJob(w http.ResponseWriter, r *http.Request) {
+	uid := userIDFromContext(r.Context())
+	jobID := chi.URLParam(r, "jobId")
+	job, err := s.jobMgr.RetryFailedSteps(r.Context(), uid, jobID)
+	if err != nil {
+		if errors.Is(err, jobs.ErrJobNotFound) {
+			writeError(w, http.StatusNotFound, "job_not_found", "Job not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "retry_error", "Could not retry failed step")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, job)
+}
+
+func (s *Server) handleRetryDreamJob(w http.ResponseWriter, r *http.Request) {
+	uid := userIDFromContext(r.Context())
+	dreamID := strings.TrimSpace(chi.URLParam(r, "id"))
+	latest, err := s.jobMgr.GetLatestJobForDream(r.Context(), uid, dreamID)
+	if err != nil {
+		if errors.Is(err, jobs.ErrJobNotFound) {
+			writeError(w, http.StatusNotFound, "job_not_found", "No processing job for dream")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "db_error", "Could not load job")
+		return
+	}
+	job, err := s.jobMgr.RetryFailedSteps(r.Context(), uid, latest.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "retry_error", "Could not retry failed step")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, job)
+}
+
 func (s *Server) handleJobEvents(w http.ResponseWriter, r *http.Request) {
 	uid := userIDFromContext(r.Context())
 	jobID := chi.URLParam(r, "jobId")
@@ -434,9 +487,11 @@ func (s *Server) handleJobEvents(w http.ResponseWriter, r *http.Request) {
 	sendEvent(jobs.Event{
 		JobID:    job.ID,
 		DreamID:  job.DreamID,
+		Kind:     job.Kind,
 		Stage:    job.Stage,
 		Progress: job.Progress,
 		Status:   job.Status,
+		Steps:    job.Steps,
 		Error:    job.LastError,
 		Dream:    job.Dream,
 	})

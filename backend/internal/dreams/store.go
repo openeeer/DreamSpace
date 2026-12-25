@@ -488,8 +488,11 @@ func (s *Store) ApplyAIResult(ctx context.Context, userID, dreamID string, res A
 			b, _ := json.Marshal(cur.Interpretation)
 			interpJSON = sql.NullString{String: string(b), Valid: true}
 		}
-		done := "done"
-		cur.Status = &done
+		targetStatus := res.TargetStatus
+		if targetStatus == "" {
+			targetStatus = "done"
+		}
+		cur.Status = &targetStatus
 		cur.UpdatedAt = now
 		cur.SyncVersion = v
 
@@ -501,7 +504,7 @@ func (s *Store) ApplyAIResult(ctx context.Context, userID, dreamID string, res A
 			 WHERE user_id = ? AND id = ?`,
 			cur.Title, cur.Description, nullableString(cur.Mood), cur.Type, nullableString(cur.Theme),
 			boolToInt(cur.Recurring), nullableInt(cur.Lucidity), nullableInt(cur.Vividness),
-			cur.Artwork, done, boolToInt(cur.AISuggested), interpJSON,
+			cur.Artwork, targetStatus, boolToInt(cur.AISuggested), interpJSON,
 			nullIfEmpty(res.AnalysisHash), now, v, userID, dreamID,
 		); err != nil {
 			return err

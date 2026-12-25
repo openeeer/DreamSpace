@@ -7,9 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../core/asset_precache.dart';
 import '../../core/design.dart';
 import '../../core/native_glass.dart';
+import '../../data/processing.dart';
 import '../../data/providers.dart';
 import '../../models/dream.dart';
 
@@ -371,6 +371,26 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
   @override
   Widget build(BuildContext context) {
     final dream = widget.dream, en = widget.en;
+    final proc = ref.watch(dreamProcessingStateProvider(dream.id));
+    final isProcessing = dream.pendingProcessing || (proc?.isActive ?? false);
+    final isFailed =
+        (proc?.isFailed ?? false) || dream.status == ProcessingStatus.failed;
+    final titleReady = hasGeneratedTitle(dream);
+    final artworkLoading = isDreamArtworkLoading(dream, proc);
+    final displayTitle = titleReady
+        ? dream.title
+        : isProcessing
+        ? tr(en, 'Обрабатывается…', 'Processing…')
+        : dreamTitle(dream, en);
+    final stageHint = isProcessing || isFailed
+        ? (proc?.statusSummary(en) ??
+              (dream.source == DreamSource.dictated &&
+                      dream.description.trim().isEmpty
+                  ? tr(en, 'Расшифровываем запись…', 'Transcribing recording…')
+                  : tr(en, 'Анализируем сон…', 'Analyzing dream…')))
+        : null;
+    final openProcessing =
+        (isProcessing && dream.description.trim().isEmpty) || isFailed;
     final reduced =
         MediaQuery.disableAnimationsOf(context) ||
         ref.watch(settingsProvider)['animations'] == 'reduced';
@@ -408,7 +428,9 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
               color: Palette.accentDeep.withValues(alpha: .28),
             ),
             child: Icon(
-              dream.favorite ? CupertinoIcons.heart_slash : CupertinoIcons.heart_fill,
+              dream.favorite
+                  ? CupertinoIcons.heart_slash
+                  : CupertinoIcons.heart_fill,
               color: Palette.lavender,
             ),
           ),
@@ -432,13 +454,18 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
               onTapDown: (_) => setState(() => pressed = true),
               onTapUp: (_) => setState(() => pressed = false),
               onTapCancel: () => setState(() => pressed = false),
-              onTap: () => context.push('/dream/${dream.id}'),
+              onTap: () => context.push(
+                openProcessing
+                    ? '/processing/${dream.id}'
+                    : '/dream/${dream.id}',
+              ),
               onLongPress: menu,
               child: Semantics(
                 button: true,
-                label: dreamTitle(dream, en),
+                label: displayTitle,
                 child: Container(
-                  height: math.max(178.0, c.maxWidth / 2.15) * math.max(1, scale),
+                  height:
+                      math.max(178.0, c.maxWidth / 2.15) * math.max(1, scale),
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(DreamRadius.card),
@@ -450,110 +477,150 @@ class _DreamJournalCardState extends ConsumerState<DreamJournalCard> {
                       BoxShadow(color: Color(0x33080c29), blurRadius: 22),
                     ],
                   ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.asset(
-                      'assets/dreams/${dream.artwork}.webp',
-                      fit: BoxFit.cover,
-                      alignment: Alignment.centerRight,
-                      cacheWidth: DreamImageCache.dreamArtworkWidth,
-                      gaplessPlayback: true,
-                      errorBuilder: (_, error, stack) =>
-                          DreamArtwork(dream.artwork),
-                    ),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Color(0xf5080d25),
-                            Color(0xc0080d25),
-                            Color(0x05080d25),
-                          ],
-                          stops: [0, .44, 1],
-                        ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      DreamArtwork(
+                        dream.artwork,
+                        radius: DreamRadius.card,
+                        loading: artworkLoading,
                       ),
-                    ),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Color(0x66080d25)],
-                          stops: [.65, 1],
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(15, 13, 10, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            formatDate(dream.date, en),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Palette.secondary,
-                            ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Color(0xf5080d25),
+                              Color(0xc0080d25),
+                              Color(0x05080d25),
+                            ],
+                            stops: [0, .44, 1],
                           ),
-                          const SizedBox(height: 7),
-                          FractionallySizedBox(
-                            widthFactor: .88,
-                            child: Text(
-                              dreamTitle(dream, en),
-                              maxLines: 2,
+                        ),
+                      ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.transparent, Color(0x66080d25)],
+                            stops: [.65, 1],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(15, 13, 10, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              formatDate(dream.date, en),
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: display(
-                                20,
-                              ).copyWith(color: Palette.text, height: 1.15),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Palette.secondary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Expanded(
-                            child: FractionallySizedBox(
-                              widthFactor: .62,
-                              alignment: Alignment.topLeft,
-                              child: LayoutBuilder(
-                                builder: (context, area) => Text(
-                                  dream.description,
-                                  maxLines:
-                                      (area.maxHeight /
-                                              MediaQuery.textScalerOf(
-                                                context,
-                                              ).scale(19))
-                                          .floor()
-                                          .clamp(1, 5),
+                            const SizedBox(height: 7),
+                            FractionallySizedBox(
+                              widthFactor: .88,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 260,
+                                      ),
+                                      child: Text(
+                                        displayTitle,
+                                        key: ValueKey(displayTitle),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: display(20).copyWith(
+                                          color: Palette.text,
+                                          height: 1.15,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (isProcessing) ...[
+                                    const SizedBox(width: 8),
+                                    const CupertinoActivityIndicator(
+                                      radius: 7.5,
+                                      color: Palette.lavender,
+                                    ),
+                                  ] else if (isFailed) ...[
+                                    const SizedBox(width: 8),
+                                    const Icon(
+                                      CupertinoIcons.exclamationmark_circle_fill,
+                                      size: 16,
+                                      color: Color(0xffff8a98),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            if (stageHint != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: Text(
+                                  stageHint,
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    height: 1.35,
-                                    color: Palette.secondary,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: isFailed
+                                        ? const Color(0xffff9aa6)
+                                        : Palette.lavender,
+                                  ),
+                                ),
+                              ),
+                            Expanded(
+                              child: FractionallySizedBox(
+                                widthFactor: .62,
+                                alignment: Alignment.topLeft,
+                                child: LayoutBuilder(
+                                  builder: (context, area) => Text(
+                                    dream.description,
+                                    maxLines:
+                                        (area.maxHeight /
+                                                MediaQuery.textScalerOf(
+                                                  context,
+                                                ).scale(19))
+                                            .floor()
+                                            .clamp(1, 5),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      height: 1.35,
+                                      color: Palette.secondary,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            if (dream.pendingProcessing)
-                              JournalStatusChip(en: en, dream: dream),                            if (dream.mood != null)
-                              JournalTag(
-                                dream.mood!.label(en),
-                                color: moodColor(dream.mood),
-                              ),
-                            JournalTag(dream.type.label(en)),
-                          ],
-                        ),
-                      ),
+                            const SizedBox(height: 6),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      if (dream.mood != null)
+                                        JournalTag(
+                                          dream.mood!.label(en),
+                                          color: moodColor(dream.mood),
+                                        ),
+                                      if (!isProcessing || dream.mood != null)
+                                        JournalTag(dream.type.label(en)),
+                                    ],
+                                  ),
+                                ),
                               const SizedBox(width: 4),
                               Container(
                                 decoration: BoxDecoration(

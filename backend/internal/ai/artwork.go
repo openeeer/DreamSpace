@@ -49,9 +49,10 @@ type GeneratedCover struct {
 	SizeBytes   int64
 }
 
-// GenerateDreamCover builds a DreamSpace-style prompt from the dream content,
-// generates the artwork through Vercel AI Gateway, and writes optimized 4:3 full + thumb JPEGs.
-func (c *Client) GenerateDreamCover(ctx context.Context, dream dreams.Dream, analysis dreams.AIProcessingResult) (GeneratedCover, error) {
+// GenerateDreamCover builds a DreamSpace-style prompt directly from the dream's
+// text and mood (so it can run in parallel with text analysis), generates the
+// artwork through Vercel AI Gateway, and writes optimized 4:3 full + thumb JPEGs.
+func (c *Client) GenerateDreamCover(ctx context.Context, dream dreams.Dream, analysis *dreams.AIProcessingResult) (GeneratedCover, error) {
 	scenePrompt, err := c.buildCoverScenePrompt(ctx, dream, analysis)
 	if err != nil {
 		return GeneratedCover{}, err
@@ -106,25 +107,33 @@ func (c *Client) GenerateDreamCover(ctx context.Context, dream dreams.Dream, ana
 	}, nil
 }
 
-func (c *Client) buildCoverScenePrompt(ctx context.Context, dream dreams.Dream, analysis dreams.AIProcessingResult) (string, error) {
+func (c *Client) buildCoverScenePrompt(ctx context.Context, dream dreams.Dream, analysis *dreams.AIProcessingResult) (string, error) {
 	symbols := make([]string, 0, 6)
-	for _, el := range analysis.Elements {
-		if el.Kind == "symbol" || el.Kind == "place" {
-			symbols = append(symbols, el.Name)
+	if analysis != nil {
+		for _, el := range analysis.Elements {
+			if el.Kind == "symbol" || el.Kind == "place" {
+				symbols = append(symbols, el.Name)
+			}
+		}
+	} else {
+		for _, el := range dream.Elements {
+			if el.Kind == "symbol" || el.Kind == "place" {
+				symbols = append(symbols, el.Name)
+			}
 		}
 	}
 	mood := ""
-	if analysis.Mood != nil {
+	if analysis != nil && analysis.Mood != nil {
 		mood = *analysis.Mood
 	} else if dream.Mood != nil {
 		mood = *dream.Mood
 	}
 	title := dream.Title
-	if analysis.SuggestedTitle != nil && *analysis.SuggestedTitle != "" {
+	if analysis != nil && analysis.SuggestedTitle != nil && *analysis.SuggestedTitle != "" {
 		title = *analysis.SuggestedTitle
 	}
 	summary := ""
-	if analysis.Interpretation != nil {
+	if analysis != nil && analysis.Interpretation != nil {
 		summary = analysis.Interpretation.Summary
 	}
 

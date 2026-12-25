@@ -66,7 +66,7 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     api: ref.watch(apiClientProvider),
     isAuthenticated: () => ref.read(authProvider).isAuthenticated,
     onJobStarted: (dreamId, jobId) {
-      ref.read(processingServiceProvider).attachJob(dreamId, jobId);
+      ref.read(processingServiceProvider).attachJob(dreamId, jobId, isVoice: true);
     },
     onRemoteSettingsChanged: () async {
       final repo = ref.read(repositoryProvider);
@@ -147,7 +147,8 @@ class AuthController extends Notifier<AuthState> {
     } catch (_) {
       // Offline or weak signal: keep cached user & proceed.
     }
-    unawaited(ref.read(syncEngineProvider).syncNow());
+    await ref.read(syncEngineProvider).syncNow();
+    unawaited(ref.read(processingServiceProvider).restoreActiveJobs());
   }
 
   Future<void> setServerUrl(String url) async {

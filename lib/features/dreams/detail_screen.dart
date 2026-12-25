@@ -8,6 +8,7 @@ import '../../core/design.dart';
 import '../../core/internal_page.dart';
 import '../../core/native_presentations.dart';
 import '../../core/route_surface.dart';
+import '../../data/processing.dart';
 import '../../data/providers.dart';
 import '../../models/character.dart';
 import '../../models/dream.dart';
@@ -26,6 +27,17 @@ class DetailScreen extends ConsumerWidget {
           children: [EmptyDreams(en: en, notFound: true)],
         );
       }
+      final proc = ref.watch(dreamProcessingStateProvider(dream.id));
+      final isProcessing = dream.pendingProcessing || (proc?.isActive ?? false);
+      final isFailed =
+          (proc?.isFailed ?? false) || dream.status == ProcessingStatus.failed;
+      final titleReady = hasGeneratedTitle(dream);
+      final artworkLoading = isDreamArtworkLoading(dream, proc);
+      final displayTitle = titleReady
+          ? dream.title
+          : isProcessing
+          ? tr(en, 'Обрабатывается…', 'Processing…')
+          : dreamTitle(dream, en);
       final matches =
           ref.watch(characterMatchesProvider(dream.id)).value ??
           const <CharacterMatch>[];
@@ -60,7 +72,12 @@ class DetailScreen extends ConsumerWidget {
               child: Semantics(
                 label: tr(en, 'Обложка сна', 'Dream artwork'),
                 image: true,
-                child: DreamArtwork(dream.artwork, radius: 0, thumb: false),
+                child: DreamArtwork(
+                  dream.artwork,
+                  radius: 0,
+                  thumb: false,
+                  loading: artworkLoading,
+                ),
               ),
             ),
           ),
@@ -94,12 +111,110 @@ class DetailScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: Rhythm.l),
-          Text(
-            dreamTitle(dream, en),
-            style: display(
-              28,
-            ).copyWith(color: Theme.of(context).colorScheme.onSurface),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 260),
+                  child: Align(
+                    key: ValueKey(displayTitle),
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      displayTitle,
+                      style: display(
+                        28,
+                      ).copyWith(color: Theme.of(context).colorScheme.onSurface),
+                    ),
+                  ),
+                ),
+              ),
+              if (isProcessing) ...[
+                const SizedBox(width: 10),
+                const CupertinoActivityIndicator(radius: 10),
+              ],
+            ],
           ),
+          if (isProcessing) ...[
+            const SizedBox(height: Rhythm.m),
+            GestureDetector(
+              onTap: () => context.push('/processing/${dream.id}'),
+              child: DreamGlassSurface(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    const CupertinoActivityIndicator(radius: 8),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        proc?.statusSummary(en) ??
+                            tr(en, 'Анализируем сон…', 'Analyzing dream…'),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      CupertinoIcons.chevron_forward,
+                      size: 14,
+                      color: InternalStyle.muted(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else if (isFailed) ...[
+            const SizedBox(height: Rhythm.m),
+            DreamGlassSurface(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        CupertinoIcons.exclamationmark_circle_fill,
+                        size: 18,
+                        color: Color(0xffff8a98),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          proc?.statusSummary(en) ??
+                              tr(
+                                en,
+                                'Один из этапов обработки не завершился.',
+                                'One of the processing steps did not finish.',
+                              ),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: Rhythm.m),
+                  DreamButton(
+                    label: tr(
+                      en,
+                      'Повторить неудавшийся этап',
+                      'Retry failed step',
+                    ),
+                    icon: CupertinoIcons.arrow_clockwise,
+                    onPressed: () {
+                      ref.read(processingServiceProvider).retryFailed(dream);
+                      context.push('/processing/${dream.id}');
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: Rhythm.l),
           Wrap(
             spacing: Rhythm.s,
@@ -117,12 +232,6 @@ class DetailScreen extends ConsumerWidget {
               if (dream.recurring)
                 DreamChip(tr(en, 'Повторяется', 'Recurring')),
               if (dream.demo) DreamChip(tr(en, 'Пример', 'Sample')),
-              if (dream.pendingProcessing)
-                DreamChip(
-                  tr(en, 'Идёт ИИ-разбор…', 'AI analyzing…'),
-                  color: Palette.lavender,
-                  onTap: () => context.push('/processing/${dream.id}'),
-                ),
             ],
           ),
           const SizedBox(height: Rhythm.section),

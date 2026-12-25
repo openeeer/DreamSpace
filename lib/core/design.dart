@@ -903,11 +903,13 @@ class DreamArtwork extends ConsumerWidget {
     this.child,
     this.radius = 26,
     this.thumb = true,
+    this.loading = false,
   });
   final String id;
   final Widget? child;
   final double radius;
   final bool thumb;
+  final bool loading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -915,20 +917,27 @@ class DreamArtwork extends ConsumerWidget {
     final fallbackIdx = isRemote
         ? id.hashCode.abs() % artworkIds.length
         : artworkIds.indexOf(id).clamp(0, 7);
+    final reduced =
+        MediaQuery.disableAnimationsOf(context) ||
+        ref.watch(settingsProvider)['animations'] == 'reduced';
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          CustomPaint(painter: _PlaceholderArt(fallbackIdx)),
-          if (isRemote)
+          if (loading)
+            DreamArtworkShimmer(reduced: reduced)
+          else if (isRemote) ...[
+            DreamArtworkShimmer(reduced: reduced),
             _RemoteCoverImage(
               artworkKey: id,
               thumb: thumb,
+              reduced: reduced,
               cache: ref.watch(coverCacheProvider),
-            )
-          else
+            ),
+          ] else ...[
+            CustomPaint(painter: _PlaceholderArt(fallbackIdx)),
             Image.asset(
               'assets/dreams/$id.webp',
               fit: BoxFit.cover,
@@ -937,6 +946,7 @@ class DreamArtwork extends ConsumerWidget {
               gaplessPlayback: true,
               errorBuilder: (_, error, stack) => const SizedBox.shrink(),
             ),
+          ],
           if (child != null)
             DecoratedBox(
               decoration: const BoxDecoration(
@@ -958,14 +968,93 @@ class DreamArtwork extends ConsumerWidget {
   }
 }
 
+/// Theme-adaptive Skeleton Loading with a smooth diagonal shimmer sweep used
+/// whenever dream artwork is being generated or downloaded.
+class DreamArtworkShimmer extends StatefulWidget {
+  const DreamArtworkShimmer({super.key, this.reduced = false});
+  final bool reduced;
+
+  @override
+  State<DreamArtworkShimmer> createState() => _DreamArtworkShimmerState();
+}
+
+class _DreamArtworkShimmerState extends State<DreamArtworkShimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1650),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.reduced) _controller.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant DreamArtworkShimmer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reduced && _controller.isAnimating) {
+      _controller.stop();
+    } else if (!widget.reduced && !_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    final base = light ? const Color(0xffe5e2ef) : const Color(0xff151a33);
+    final mid = light ? const Color(0xffefecf8) : const Color(0xff22284a);
+    final peak = light ? const Color(0xfffaf9ff) : const Color(0xff343c6b);
+
+    if (widget.reduced || MediaQuery.disableAnimationsOf(context)) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [base, mid, base],
+          ),
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final slide = -1.6 + _controller.value * 3.2;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(slide - 0.85, -0.35),
+              end: Alignment(slide + 0.85, 0.35),
+              colors: [base, mid, peak, mid, base],
+              stops: const [0.0, 0.32, 0.5, 0.68, 1.0],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _RemoteCoverImage extends StatefulWidget {
   const _RemoteCoverImage({
     required this.artworkKey,
     required this.thumb,
+    required this.reduced,
     required this.cache,
   });
   final String artworkKey;
   final bool thumb;
+  final bool reduced;
   final CoverCache cache;
 
   @override
@@ -974,6 +1063,7 @@ class _RemoteCoverImage extends StatefulWidget {
 
 class _RemoteCoverImageState extends State<_RemoteCoverImage> {
   File? _file;
+  bool _visible = false;
 
   @override
   void initState() {
@@ -986,6 +1076,8 @@ class _RemoteCoverImageState extends State<_RemoteCoverImage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.artworkKey != widget.artworkKey ||
         oldWidget.thumb != widget.thumb) {
+      _visible = false;
+      _file = null;
       _load();
     }
   }
@@ -998,7 +1090,10 @@ class _RemoteCoverImageState extends State<_RemoteCoverImage> {
         thumb: true,
       );
       if (mounted && quickThumb != null && _file == null) {
-        setState(() => _file = quickThumb);
+        setState(() {
+          _file = quickThumb;
+          _visible = true;
+        });
       }
     }
     final resolved = await widget.cache.resolve(
@@ -1006,7 +1101,10 @@ class _RemoteCoverImageState extends State<_RemoteCoverImage> {
       thumb: widget.thumb,
     );
     if (mounted && resolved != null) {
-      setState(() => _file = resolved);
+      setState(() {
+        _file = resolved;
+        _visible = true;
+      });
     }
   }
 
@@ -1014,13 +1112,20 @@ class _RemoteCoverImageState extends State<_RemoteCoverImage> {
   Widget build(BuildContext context) {
     final file = _file;
     if (file == null) return const SizedBox.shrink();
-    return Image.file(
-      file,
-      fit: BoxFit.cover,
-      alignment: const Alignment(.35, 0),
-      cacheWidth: widget.thumb ? 420 : DreamImageCache.dreamArtworkWidth,
-      gaplessPlayback: true,
-      errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+    return AnimatedOpacity(
+      opacity: _visible ? 1.0 : 0.0,
+      duration: widget.reduced
+          ? Duration.zero
+          : const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      child: Image.file(
+        file,
+        fit: BoxFit.cover,
+        alignment: const Alignment(.35, 0),
+        cacheWidth: widget.thumb ? 420 : DreamImageCache.dreamArtworkWidth,
+        gaplessPlayback: true,
+        errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+      ),
     );
   }
 }

@@ -133,6 +133,7 @@ type AIProcessingResult struct {
 	Matches        []CharacterMatch
 	Interpretation *DreamInterpretation
 	AnalysisHash   string
+	TargetStatus   string // "running" for incremental partial saves, "done" when all stages finish
 }
 
 func NormalizeText(s string) string {

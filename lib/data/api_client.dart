@@ -164,29 +164,46 @@ class ServerJobSnapshot {
   const ServerJobSnapshot({
     required this.id,
     required this.dreamId,
+    required this.kind,
     required this.stage,
     required this.progress,
     required this.status,
+    this.steps = const {},
     this.error,
     this.dreamJson,
   });
-  final String id, dreamId, stage, status;
+  final String id, dreamId, kind, stage, status;
   final double progress;
+  final Map<String, Map<String, dynamic>> steps;
   final String? error;
   final Map<String, dynamic>? dreamJson;
 
-  factory ServerJobSnapshot.fromJson(Map<String, dynamic> j) =>
-      ServerJobSnapshot(
-        id: (j['id'] ?? j['jobId']) as String? ?? '',
-        dreamId: j['dreamId'] as String? ?? '',
-        stage: j['stage'] as String? ?? 'analyze',
-        progress: (j['progress'] as num?)?.toDouble() ?? 0,
-        status: j['status'] as String? ?? 'queued',
-        error: j['error'] as String?,
-        dreamJson: j['dream'] is Map<String, dynamic>
-            ? j['dream'] as Map<String, dynamic>
-            : null,
-      );
+  factory ServerJobSnapshot.fromJson(Map<String, dynamic> j) {
+    final rawSteps = j['steps'];
+    final parsedSteps = <String, Map<String, dynamic>>{};
+    if (rawSteps is Map) {
+      for (final entry in rawSteps.entries) {
+        if (entry.value is Map) {
+          parsedSteps[entry.key.toString()] = Map<String, dynamic>.from(
+            entry.value as Map,
+          );
+        }
+      }
+    }
+    return ServerJobSnapshot(
+      id: (j['id'] ?? j['jobId']) as String? ?? '',
+      dreamId: j['dreamId'] as String? ?? '',
+      kind: j['kind'] as String? ?? 'text_full',
+      stage: j['stage'] as String? ?? 'analyze',
+      progress: (j['progress'] as num?)?.toDouble() ?? 0,
+      status: j['status'] as String? ?? 'queued',
+      steps: parsedSteps,
+      error: j['error'] as String?,
+      dreamJson: j['dream'] is Map<String, dynamic>
+          ? j['dream'] as Map<String, dynamic>
+          : null,
+    );
+  }
 }
 
 class CoverDownload {
@@ -484,6 +501,35 @@ class DreamApiClient {
   Future<ServerJobSnapshot> getJob(String jobId) => _guard(() async {
     _requireConfigured();
     final resp = await _dio.get<Map<String, dynamic>>('/v1/jobs/$jobId');
+    return ServerJobSnapshot.fromJson(resp.data!);
+  });
+
+  Future<ServerJobSnapshot?> getLatestDreamJob(String dreamId) async {
+    try {
+      return await _guard(() async {
+        _requireConfigured();
+        final resp = await _dio.get<Map<String, dynamic>>(
+          '/v1/dreams/$dreamId/job',
+        );
+        return ServerJobSnapshot.fromJson(resp.data!);
+      });
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<ServerJobSnapshot> retryJob(String jobId) => _guard(() async {
+    _requireConfigured();
+    final resp = await _dio.post<Map<String, dynamic>>('/v1/jobs/$jobId/retry');
+    return ServerJobSnapshot.fromJson(resp.data!);
+  });
+
+  Future<ServerJobSnapshot> retryDreamFailed(String dreamId) => _guard(() async {
+    _requireConfigured();
+    final resp = await _dio.post<Map<String, dynamic>>(
+      '/v1/dreams/$dreamId/retry-failed',
+    );
     return ServerJobSnapshot.fromJson(resp.data!);
   });
 

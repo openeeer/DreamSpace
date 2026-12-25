@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -289,6 +290,162 @@ func TestAuthSyncAndAIPipelineEndToEnd(t *testing.T) {
 		t.Fatalf("expected 200 cover thumb with ETag, got %d", cResp.StatusCode)
 	}
 	_ = cResp.Body.Close()
+}
+
+func TestParallelPipelineAndSelectiveStepRetry(t *testing.T) {
+	var pngBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 120, 90))
+	for y := 0; y < 90; y++ {
+		for x := 0; x < 120; x++ {
+			img.Set(x, y, color.RGBA{R: 20, G: 30, B: 80, A: 255})
+		}
+	}
+	_ = png.Encode(&pngBuf, img)
+	b64PNG := base64.StdEncoding.EncodeToString(pngBuf.Bytes())
+
+	var analysisCalls atomic.Int32
+	var imageCalls atomic.Int32
+	var failImage atomic.Bool
+	failImage.Store(true)
+
+	fakeAI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/chat/completions":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			msgs := body["messages"].([]any)
+			sys := msgs[0].(map[string]any)["content"].(string)
+			w.Header().Set("Content-Type", "application/json")
+			if bytes.Contains([]byte(sys), []byte("Art Director")) {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"choices": []map[string]any{{
+						"message": map[string]any{"content": `{"scene":"Moonlit glass bridge over calm indigo sea."}`},
+					}},
+				})
+				return
+			}
+			analysisCalls.Add(1)
+			contentBytes, _ := json.Marshal(map[string]any{
+				"suggestedTitle":     "Мост над морем",
+				"mood":               "calm",
+				"type":               "normal",
+				"theme":              "nature",
+				"lucidity":           0,
+				"vividness":          60,
+				"recurringHint":      false,
+				"summary":            "Спокойный переход по стеклянному мосту.",
+				"meaning":            "Образ ясного пути.",
+				"emotionalContext":   "Ровное спокойствие.",
+				"reflectionQuestion": "Куда ведёт этот мост?",
+				"symbolMeanings":     []map[string]string{{"symbol": "Мост", "meaning": "Переход."}},
+				"characterRoles":     []map[string]string{},
+				"elements":           map[string][]string{"symbols": {"Мост"}, "places": {"Море"}, "characters": {}},
+				"characterMatches":   []any{},
+			})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"choices": []map[string]any{{
+					"message": map[string]any{"content": string(contentBytes)},
+				}},
+			})
+		case "/images/generations":
+			imageCalls.Add(1)
+			if failImage.Load() {
+				http.Error(w, "temporary image quota error", http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": []map[string]string{{"b64_json": b64PNG}},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer fakeAI.Close()
+
+	ts, cleanup := setupTestServer(t, fakeAI.URL)
+	defer cleanup()
+
+	regResp := doJSONReq(t, http.MethodPost, ts.URL+"/v1/auth/register", "", "", map[string]string{
+		"email":    "retry@example.com",
+		"password": "password1234",
+		"locale":   "ru",
+	})
+	var tokens auth.TokenPair
+	_ = json.NewDecoder(regResp.Body).Decode(&tokens)
+	_ = regResp.Body.Close()
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	pr := doJSONReq(t, http.MethodPost, ts.URL+"/v1/sync/push", tokens.AccessToken, "idem-r1", dreams.SyncPushRequest{
+		Dreams: []dreams.Dream{{
+			ID:          "dream-parallel-1",
+			Title:       "",
+			Description: "Я шёл по стеклянному мосту над ночным морем.",
+			Date:        "2026-12-25",
+			CreatedAt:   now,
+			UpdatedAt:   now,
+			Type:        "normal",
+			Artwork:     "moon_library",
+			Source:      "typed",
+		}},
+	})
+	_ = pr.Body.Close()
+
+	// Start text_full job (transcribe must be skipped, analysis succeeds, artwork fails)
+	er := doJSONReq(t, http.MethodPost, ts.URL+"/v1/dreams/dream-parallel-1/process", tokens.AccessToken, "", map[string]string{"locale": "ru"})
+	var job jobs.Job
+	_ = json.NewDecoder(er.Body).Decode(&job)
+	_ = er.Body.Close()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		jr := doJSONReq(t, http.MethodGet, ts.URL+"/v1/jobs/"+job.ID, tokens.AccessToken, "", nil)
+		_ = json.NewDecoder(jr.Body).Decode(&job)
+		_ = jr.Body.Close()
+		if job.Status == "failed" || job.Status == "done" {
+			break
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	if job.Status != "failed" {
+		t.Fatalf("expected failed status when artwork fails, got %s", job.Status)
+	}
+	if job.Steps[jobs.StepTranscribe].Status != jobs.StepSkipped {
+		t.Fatalf("expected transcribe skipped for typed dream, got %+v", job.Steps[jobs.StepTranscribe])
+	}
+	if job.Steps[jobs.StepAnalyze].Status != jobs.StepDone || job.Steps[jobs.StepInterpretation].Status != jobs.StepDone {
+		t.Fatalf("expected text steps done despite artwork failure, got %+v", job.Steps)
+	}
+	if job.Steps[jobs.StepArtwork].Status != jobs.StepFailed {
+		t.Fatalf("expected artwork failed, got %+v", job.Steps[jobs.StepArtwork])
+	}
+	if job.Dream == nil || job.Dream.Title != "Мост над морем" {
+		t.Fatalf("expected title already saved on dream before artwork succeeded, got %+v", job.Dream)
+	}
+
+	// Now allow image generation to succeed and call selective retry
+	failImage.Store(false)
+	rr := doJSONReq(t, http.MethodPost, ts.URL+"/v1/jobs/"+job.ID+"/retry", tokens.AccessToken, "", nil)
+	if rr.StatusCode != http.StatusAccepted {
+		t.Fatalf("expected 202 retry, got %d", rr.StatusCode)
+	}
+	_ = rr.Body.Close()
+
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		jr := doJSONReq(t, http.MethodGet, ts.URL+"/v1/jobs/"+job.ID, tokens.AccessToken, "", nil)
+		_ = json.NewDecoder(jr.Body).Decode(&job)
+		_ = jr.Body.Close()
+		if job.Status == "done" {
+			break
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	if job.Status != "done" || job.Steps[jobs.StepArtwork].Status != jobs.StepDone || job.Steps[jobs.StepSave].Status != jobs.StepDone {
+		t.Fatalf("expected job done after selective retry, got status=%s steps=%+v", job.Status, job.Steps)
+	}
+	if analysisCalls.Load() != 1 {
+		t.Fatalf("expected text analysis NOT to be re-run on artwork retry, got %d calls", analysisCalls.Load())
+	}
 }
 
 func doJSONReq(t *testing.T, method, url, bearer, idem string, body any) *http.Response {
